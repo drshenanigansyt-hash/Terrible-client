@@ -92,7 +92,7 @@ public final class Settings {
 	public static boolean baseFinder = false;
 	public static boolean baseThroughWalls = true;
 	public static double baseRange = 96.0;
-	public static double baseMinScore = 12.0;
+	public static double baseMinScore = 16.0;
 	public static int baseColor = 0xB45CFF;
 	public static boolean baseShowBlocks = true;
 	public static boolean baseLabels = true;
@@ -108,6 +108,9 @@ public final class Settings {
 	// ---- Freecam ----
 	public static boolean freecam = false;
 	public static double freecamSpeed = 25.0;
+
+	// ---- Menu ----
+	public static boolean uiSounds = true;
 
 	private static Path file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("terribleclient.properties");
@@ -179,6 +182,7 @@ public final class Settings {
 
 		freecam = bool(p, "freecam.enabled", freecam);
 		freecamSpeed = dbl(p, "freecam.speed", freecamSpeed);
+		uiSounds = bool(p, "ui.sounds", uiSounds);
 
 		// Sanitize hand-edited config values
 		playerRange = sanitizeRange(playerRange, 120.0, 16.0, 256.0);
@@ -192,6 +196,7 @@ public final class Settings {
 		itemRange = sanitizeRange(itemRange, 48.0, 8.0, 128.0);
 		itemColor &= 0xFFFFFF;
 		freecamSpeed = sanitizeRange(freecamSpeed, 25.0, 5.0, 120.0);
+		baseMinScore = Math.max(16.0, baseMinScore);
 	}
 
 	private static double sanitizeRange(double v, double fallback, double lo, double hi) {
@@ -257,6 +262,7 @@ public final class Settings {
 
 		p.setProperty("freecam.enabled", Boolean.toString(freecam));
 		p.setProperty("freecam.speed", Double.toString(freecamSpeed));
+		p.setProperty("ui.sounds", Boolean.toString(uiSounds));
 
 		try (OutputStream out = Files.newOutputStream(file())) {
 			p.store(out, "TerribleClient settings (edited via the Right Shift menu)");
