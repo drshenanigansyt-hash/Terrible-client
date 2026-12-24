@@ -52,6 +52,11 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static boolean rawMenuKeyWasDown;
 	private static KeyMapping freecamKey;
 	private static KeyMapping blockEspKey;
+	private static KeyMapping blockEspToggleKey;
+	private static KeyMapping containerKey;
+	private static KeyMapping baseFinderKey;
+	private static KeyMapping itemEspKey;
+	private static KeyMapping signReaderKey;
 	private static final Set<AbstractClientPlayer> glowing = new HashSet<>();
 	// Container positions refreshed periodically while Container ESP is on
 	private static final List<BlockPos> containers = new ArrayList<>();
@@ -86,6 +91,31 @@ public class TerribleClientClient implements ClientModInitializer {
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_UNKNOWN,
 				category));
+		blockEspToggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_block_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		containerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_containers",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		baseFinderKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_base_finder",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		itemEspKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_item_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		signReaderKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_sign_reader",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// Right Shift is a modifier key; poll it directly as a fallback so the menu
@@ -106,6 +136,32 @@ public class TerribleClientClient implements ClientModInitializer {
 			}
 			while (freecamKey.consumeClick()) {
 				Freecam.toggle(client);
+			}
+			while (blockEspToggleKey.consumeClick()) {
+				boolean on = !BlockEsp.isEnabled();
+				BlockEsp.setEnabled(on);
+				BlockEsp.save();
+				notifyToggle("Block ESP", on);
+			}
+			while (containerKey.consumeClick()) {
+				Settings.containerEsp = !Settings.containerEsp;
+				Settings.save();
+				notifyToggle("Container ESP", Settings.containerEsp);
+			}
+			while (baseFinderKey.consumeClick()) {
+				Settings.baseFinder = !Settings.baseFinder;
+				Settings.save();
+				notifyToggle("Base Finder", Settings.baseFinder);
+			}
+			while (itemEspKey.consumeClick()) {
+				Settings.itemEsp = !Settings.itemEsp;
+				Settings.save();
+				notifyToggle("Item ESP", Settings.itemEsp);
+			}
+			while (signReaderKey.consumeClick()) {
+				Settings.signReader = !Settings.signReader;
+				Settings.save();
+				notifyToggle("Sign Reader", Settings.signReader);
 			}
 			Freecam.tick(client);
 			while (blockEspKey.consumeClick()) {
@@ -426,6 +482,15 @@ public class TerribleClientClient implements ClientModInitializer {
 				line(buf, pose, from.x, from.y, from.z,
 						pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, r, g, b, 80, 1.0f);
 			}
+		}
+	}
+
+	/** Brief action-bar message so a hotkey toggle is visible without opening the menu. */
+	private static void notifyToggle(String feature, boolean on) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) {
+			mc.player.displayClientMessage(
+					Component.literal("TerribleClient " + feature + (on ? " §aON" : " §cOFF")), true);
 		}
 	}
 
