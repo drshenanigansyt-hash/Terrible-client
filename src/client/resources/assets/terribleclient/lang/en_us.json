@@ -4,5 +4,8 @@
 	"key.terribleclient.freecam": "Toggle Freecam",
 	"key.terribleclient.block_esp": "Block ESP Selector",
 	"key.category.terribleclient": "Terrible Client",
-	"key.category.terribleclient.main": "Terrible Client"
+	"key.category.terribleclient.main": "Terrible Client",
+	"key.terribleclient.spawner_esp": "Toggle Spawner Detector",
+	"key.terribleclient.structure_esp": "Toggle Structure Detector",
+	"key.category.terribleclient.detectors": "Terrible Client Detectors"
 }
