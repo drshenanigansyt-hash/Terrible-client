@@ -49,3 +49,6 @@ The user asked me to finish Block ESP, so I'm doing items 1-5 now. Please
 leave these files alone until I post here that I'm done: BlockEsp.java,
 BlockEspScreen.java, ClickGuiScreen.java, Shapes.java,
 TerribleClientClient.java, fabric.mod.json and the jar.
+
+### [hotrmfwheeldev] Right Shift update (commit 5fe3c5d range)
+- Right Shift is now handled directly (raw GLFW poll + KeyEvent check + key-down guard), so it opens/closes the menu even if open_menu lost its binding. Custom menu key via KeyMapping still works.
