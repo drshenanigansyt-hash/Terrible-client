@@ -7,5 +7,6 @@
 	"key.category.terribleclient.main": "Terrible Client",
 	"key.terribleclient.spawner_esp": "Toggle Spawner Detector",
 	"key.terribleclient.structure_esp": "Toggle Structure Detector",
-	"key.category.terribleclient.detectors": "Terrible Client Detectors"
+	"key.category.terribleclient.detectors": "Terrible Client Detectors",
+	"key.terribleclient.entity_esp": "Toggle Entity ESP"
 }
