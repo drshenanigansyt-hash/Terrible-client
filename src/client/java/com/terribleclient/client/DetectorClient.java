@@ -14,6 +14,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 import com.terribleclient.TerribleClient;
@@ -55,16 +56,22 @@ public class DetectorClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (spawnerKey.consumeClick()) {
-				SpawnerEsp.setEnabled(!SpawnerEsp.enabled);
+				boolean on = !SpawnerEsp.enabled;
+				SpawnerEsp.setEnabled(on);
 				SpawnerEsp.save();
+				notifyToggle("Spawner Detector", on);
 			}
 			while (structureKey.consumeClick()) {
-				StructureEsp.setEnabled(!StructureEsp.enabled);
+				boolean on = !StructureEsp.enabled;
+				StructureEsp.setEnabled(on);
 				StructureEsp.save();
+				notifyToggle("Structure Detector", on);
 			}
 			while (entityKey.consumeClick()) {
-				EntityEsp.setEnabled(!EntityEsp.enabled);
+				boolean on = !EntityEsp.enabled;
+				EntityEsp.setEnabled(on);
 				EntityEsp.save();
+				notifyToggle("Entity ESP", on);
 			}
 			SpawnerEsp.tick(client);
 			StructureEsp.tick(client);
@@ -125,6 +132,15 @@ public class DetectorClient implements ClientModInitializer {
 				}
 			}
 		});
+	}
+
+	/** Brief action-bar message so a hotkey toggle is visible without opening the menu. */
+	private static void notifyToggle(String feature, boolean on) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) {
+			mc.player.displayClientMessage(
+					Component.literal("TerribleClient " + feature + (on ? " §aON" : " §cOFF")), true);
+		}
 	}
 
 	private static void safe(String what, Runnable pass, Runnable onError) {
