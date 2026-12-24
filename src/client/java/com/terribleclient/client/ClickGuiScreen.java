@@ -46,7 +46,7 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, CHEST, RADAR, CAMERA, BLOCKS
+		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM
 	}
 
 	private static final class Row {
@@ -274,7 +274,20 @@ public class ClickGuiScreen extends Screen {
 										BlockEsp::setThroughWalls),
 								Row.toggle("Tracers", BlockEsp::hasTracers, BlockEsp::setTracers),
 								Row.slider("Range", BlockEsp::getRange, BlockEsp::setRange, 8, 128, "m"),
-								Row.color("Colour", BlockEsp::getColor, BlockEsp::setColor))));
+								Row.color("Colour", BlockEsp::getColor, BlockEsp::setColor))),
+				new Tab("Item ESP", "Highlight dropped items", 0xFFFFC857, Icon.ITEM,
+						Row.toggle("Enabled", () -> Settings.itemEsp, v -> Settings.itemEsp = v),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> Settings.itemBox, v -> Settings.itemBox = v),
+								Row.toggle("Tracers", () -> Settings.itemTracers, v -> Settings.itemTracers = v),
+								Row.toggle("Name tags", () -> Settings.itemNames, v -> Settings.itemNames = v),
+								Row.header("Visibility"),
+								Row.toggle("Through walls (underground)", () -> Settings.itemThroughWalls,
+										v -> Settings.itemThroughWalls = v),
+								Row.slider("Range", () -> Settings.itemRange, v -> Settings.itemRange = v, 8, 128, "m"),
+								Row.header("Colour"),
+								Row.color("Colour", () -> Settings.itemColor, v -> Settings.itemColor = v))));
 	}
 
 	@Override
@@ -684,6 +697,10 @@ public class ClickGuiScreen extends Screen {
 				Shapes.outline(g, cx - 4.5f, cy - 4.5f, 9, 9, 1.5f, 1, c);
 				Shapes.rect(g, cx - 0.5f, cy - 4.5f, 1, 9, 0, c);
 				Shapes.rect(g, cx - 4.5f, cy - 0.5f, 9, 1, 0, c);
+			}
+			case ITEM -> {
+				Shapes.ring(g, cx, cy, 4.5f, 1, c);
+				Shapes.circle(g, cx, cy, 1.5f, c);
 			}
 		}
 	}
