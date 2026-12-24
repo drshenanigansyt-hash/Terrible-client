@@ -58,6 +58,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static KeyMapping toggleKey;
 	// Right Shift opens/closes the menu
 	private static KeyMapping menuKey;
+	private static boolean rawMenuKeyWasDown;
 	private static KeyMapping freecamKey;
 	private static KeyMapping blockEspKey;
 	private static final Set<AbstractClientPlayer> glowing = new HashSet<>();
@@ -106,11 +107,19 @@ public class TerribleClientClient implements ClientModInitializer {
 				category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			// Right Shift is a modifier key; poll it directly as a fallback so the menu
+			// still opens even if the KeyMapping click isn't delivered.
+			boolean rawMenuDown = InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+			boolean rawMenuPressed = rawMenuDown && !rawMenuKeyWasDown;
+			rawMenuKeyWasDown = rawMenuDown;
+			boolean openMenu = rawMenuPressed
+					&& menuKey.matches(new KeyEvent(GLFW.GLFW_KEY_RIGHT_SHIFT, 0, 0));
 			while (menuKey.consumeClick()) {
 				// Closing is handled by ClickGuiScreen: keybinds don't fire while a screen is open
-				if (client.screen == null) {
-					client.setScreen(new ClickGuiScreen());
-				}
+				openMenu = true;
+			}
+			if (openMenu && client.screen == null) {
+				client.setScreen(new ClickGuiScreen());
 			}
 			while (toggleKey.consumeClick()) {
 				setPlayerEsp(!Settings.playerEsp);
@@ -234,6 +243,13 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	static boolean isMenuKeyDown() {
 		return menuKey.isDown();
+	}
+
+	/** Keeps the raw Right Shift poll in sync when the menu is closed with that key. */
+	static void onMenuClosedByKey(KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+			rawMenuKeyWasDown = true;
+		}
 	}
 
 	private static void safeUpdate(String what, Runnable scan, Runnable onError) {
