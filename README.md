@@ -27,3 +27,24 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 ```
 
 Output jar: `build/libs/terribleclient-1.0.0.jar` (also `terribleclient-1.0.0.jar` in the repo root).
+
+## Blender menu
+
+Press Right Shift and move the pointer horizontally over a tab to turn its model.
+Click anywhere in the tab to select it. The helmet, vault, relay station and
+camera drone use 16 transparent views each. Minecraft draws a single textured
+quad per tab. Blender is only needed to regenerate the art.
+
+The tested build used Gradle 9.8.1 with `gradle -Ploom_version=1.19.7 build`
+and Java 21 bytecode. To regenerate the textures from the project root using
+Blender 4.2 and a JDK, run these commands before building.
+
+```sh
+blender -b -t 8 --python-exit-code 1 -P art/menu.py -- build/menu
+java art/Pack.java build/menu
+```
+
+The first command also saves an editable `build/menu/Terrible-Models.blend`
+and a lineup render. Use a background Blender process as shown because the
+script starts with an empty scene. The packer checks each frame for clipping
+and writes the four atlas textures under `src/client/resources/assets/terribleclient/textures/gui`.

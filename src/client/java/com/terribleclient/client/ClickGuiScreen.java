@@ -15,18 +15,20 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+import com.terribleclient.TerribleClient;
 
 /** Right Shift menu: toggles, sliders and colour pickers for every feature. */
 public class ClickGuiScreen extends Screen {
-	private static final int ACCENT = 0xFF3FA9F5;
-	private static final int PANEL_BG = 0xFF14161C;
-	private static final int TITLE_BG = 0xFF1E222E;
-	private static final int ROW_HOVER = 0xFF232936;
+	private static final int PANEL_BG = 0xFF101621;
+	private static final int TITLE_BG = 0xFF192131;
+	private static final int ROW_HOVER = 0xFF202C40;
 	private static final int TEXT = 0xFFFFFFFF;
 	private static final int MUTED = 0xFF9AA3B2;
-	private static final int ON = 0xFF46E646;
-	private static final int OFF = 0xFFFF5050;
+	private static final int OFF = 0xFF96A4BC;
 
 	private enum Kind {
 		HEADER, TOGGLE, SLIDER, COLOR
@@ -93,14 +95,24 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private static final String[] TABS = {"Player ESP", "Containers", "Base Finder", "Freecam"};
-	private String activeTab = "Player ESP";
+	private static final int[] ACCENTS = {0xFF68CFFF, 0xFFFFB455, 0xFFC099FF, 0xFF57E4BF};
+	private static final Identifier[] MODELS = {
+			TerribleClient.id("textures/gui/scout.png"), TerribleClient.id("textures/gui/vault.png"),
+			TerribleClient.id("textures/gui/relay.png"), TerribleClient.id("textures/gui/orbit.png")
+	};
+	private static final int TITLE_HEIGHT = 22;
+	private static final int FRAME = 192;
+	private static final int SHEET = FRAME * 4;
+	private int activeTab;
+	private final double[] angles = {12, 12, 12, 12};
+	private long lastFrame;
 
 	private final List<Row> rows = buildRows();
 
 	private List<Row> visibleRows() {
 		List<Row> out = new ArrayList<>();
 		for (Row row : rows) {
-			if (row.section.equals(activeTab)) {
+			if (row.section.equals(TABS[activeTab])) {
 				out.add(row);
 			}
 		}
@@ -202,7 +214,7 @@ public class ClickGuiScreen extends Screen {
 	protected void init() {
 		super.init();
 		panelW = Math.min(420, this.width - 16);
-		panelH = Math.min(330, this.height - 16);
+		panelH = Math.min(396, this.height - 16);
 		if (!placed) {
 			panelX = (this.width - panelW) / 2;
 			panelY = (this.height - panelH) / 2;
@@ -218,8 +230,51 @@ public class ClickGuiScreen extends Screen {
 		return false;
 	}
 
+	private int tabHeight() {
+		return clamp(panelH / 4, 46, 88);
+	}
+
 	private int contentTop() {
-		return panelY + 46;
+		return panelY + TITLE_HEIGHT + tabHeight() + 2;
+	}
+
+	private int tabAt(double x, double y) {
+		if (x < panelX || x >= panelX + panelW || y < panelY + TITLE_HEIGHT
+				|| y >= panelY + TITLE_HEIGHT + tabHeight()) return -1;
+		return Math.min(TABS.length - 1, (int) (x - panelX) / Math.max(1, panelW / TABS.length));
+	}
+
+	private void drawTabs(GuiGraphics g, int mouseX, int mouseY) {
+		int top = panelY + TITLE_HEIGHT;
+		int bottom = top + tabHeight();
+		int width = panelW / TABS.length;
+		int hovered = draggingPanel || activeSlider != null ? -1 : tabAt(mouseX, mouseY);
+		long now = System.nanoTime();
+		double dt = Math.min(0.1, (now - lastFrame) * 1e-9);
+		lastFrame = now;
+		for (int i = 0; i < TABS.length; i++) {
+			int x = panelX + i * width;
+			int right = i == TABS.length - 1 ? panelX + panelW : x + width;
+			int center = (x + right) / 2;
+			boolean selected = i == activeTab;
+			boolean hover = i == hovered;
+			int tint = ACCENTS[i] & 0xFFFFFF;
+			int alpha = selected ? 0x46 : hover ? 0x2C : 0x10;
+			g.fillGradient(x + 1, top, right - 1, bottom, tint | (alpha << 24), tint | 0x05000000);
+			if (selected || hover) {
+				g.fill(x + 1, bottom - (selected ? 2 : 1), right - 1, bottom, ACCENTS[i]);
+			}
+			// Turn toward the cursor, then ease back to the studio pose.
+			double target = hover ? 15.0 * (mouseX - x) / (right - x - 1) : 12;
+			angles[i] += (target - angles[i]) * (1 - Math.exp(-dt * 16));
+			int frame = clamp((int) Math.round(angles[i]), 0, 15);
+			int size = Math.min(width - 6, tabHeight() - 19);
+			g.blit(RenderPipelines.GUI_TEXTURED, MODELS[i], center - size / 2, top + 1,
+					(float) (frame % 4 * FRAME), (float) (frame / 4 * FRAME),
+					size, size, FRAME, FRAME, SHEET, SHEET);
+			g.drawCenteredString(this.font, TABS[i], center, bottom - 15,
+					selected ? ACCENTS[i] : hover ? TEXT : 0xFFC2CCDD);
+		}
 	}
 
 	private List<Row> visible() {
@@ -258,7 +313,7 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private int sliderTrackW() {
-		return panelW - 70;
+		return panelW - 24;
 	}
 
 	private void applySlider(Row row, double mouseX) {
@@ -274,26 +329,15 @@ public class ClickGuiScreen extends Screen {
 		g.fill(0, 0, this.width, this.height, 0xB0000000);
 
 		// Panel + border + title bar
-		g.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, ACCENT);
+		int accent = ACCENTS[activeTab];
+		g.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, 0xFF394860);
 		g.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
-		g.fill(panelX, panelY, panelX + panelW, panelY + 22, TITLE_BG);
-		g.drawCenteredString(this.font, "Terrible Client", panelX + panelW / 2, panelY + 7, TEXT);
-
-		// Tabs
-		int tabY = panelY + 22;
-		int tabW = panelW / TABS.length;
-		for (int i = 0; i < TABS.length; i++) {
-			int tx = panelX + i * tabW;
-			int tw = i == TABS.length - 1 ? panelX + panelW - tx : tabW;
-			boolean selected = TABS[i].equals(activeTab);
-			boolean hover = mouseX >= tx && mouseX < tx + tw && mouseY >= tabY && mouseY < tabY + 22;
-			g.fill(tx, tabY, tx + tw, tabY + 22, selected ? 0xFF2A4A6B : hover ? ROW_HOVER : PANEL_BG);
-			if (selected) {
-				g.fill(tx, tabY + 20, tx + tw, tabY + 22, ACCENT);
-			}
-			g.drawCenteredString(this.font, TABS[i], tx + tw / 2, tabY + 7, selected ? TEXT : MUTED);
-		}
-		g.fill(panelX, tabY + 22, panelX + panelW, tabY + 24, 0xFF2A3040);
+		g.fill(panelX, panelY, panelX + panelW, panelY + TITLE_HEIGHT, TITLE_BG);
+		g.fill(panelX + 9, panelY + 6, panelX + 12, panelY + 16, accent);
+		g.drawString(this.font, "Terrible Client", panelX + 18, panelY + 7, TEXT, false);
+		String hint = "Drag to move";
+		g.drawString(this.font, hint, panelX + panelW - 10 - this.font.width(hint), panelY + 7, MUTED, false);
+		drawTabs(g, mouseX, mouseY);
 
 		int cTop = contentTop();
 		int cBottom = contentBottom();
@@ -313,7 +357,7 @@ public class ClickGuiScreen extends Screen {
 				g.fill(panelX + 4, y, panelX + panelW - 4, y + row.height(), ROW_HOVER);
 			}
 			switch (row.kind) {
-				case HEADER -> g.drawString(this.font, row.label, x, y + 6, ACCENT, false);
+				case HEADER -> g.drawString(this.font, row.label, x, y + 6, accent, false);
 				case TOGGLE -> {
 					g.drawString(this.font, row.label, x, y + 5, TEXT, false);
 					boolean on = row.boolGet.getAsBoolean();
@@ -323,12 +367,12 @@ public class ClickGuiScreen extends Screen {
 					int pillH = 12;
 					int px = panelX + panelW - 10 - pillW;
 					int py = y + (row.height() - pillH) / 2;
-					g.fill(px, py, px + pillW, py + pillH, on ? ON : 0xFF3A4256);
+					g.fill(px, py, px + pillW, py + pillH, on ? accent : 0xFF3A4256);
 					int knob = 8;
 					int kx = on ? px + pillW - knob - 2 : px + 2;
-					g.fill(kx, py + 2, kx + knob, py + pillH - 2, TEXT);
+					g.fill(kx, py + 2, kx + knob, py + pillH - 2, on ? PANEL_BG : TEXT);
 					g.drawString(this.font, state, px - this.font.width(state) - 6, y + 5,
-							on ? ON : OFF, false);
+							on ? accent : OFF, false);
 				}
 				case SLIDER -> {
 					double val = row.numGet.getAsDouble();
@@ -342,7 +386,7 @@ public class ClickGuiScreen extends Screen {
 					g.fill(tx, ty, tx + tw, ty + 4, 0xFF333A4A);
 					double t = (val - row.min) / (row.max - row.min);
 					int fillW = (int) (tw * Math.max(0.0, Math.min(1.0, t)));
-					g.fill(tx, ty, tx + fillW, ty + 4, ACCENT);
+					g.fill(tx, ty, tx + fillW, ty + 4, accent);
 					g.fill(tx + fillW - 2, ty - 2, tx + fillW + 3, ty + 6, TEXT);
 				}
 				case COLOR -> {
@@ -366,10 +410,10 @@ public class ClickGuiScreen extends Screen {
 			int thumbH = Math.max(16, (int) ((double) viewH * viewH / contentHeight()));
 			int thumbY = cTop + (int) ((double) scrollOffset / maxScroll() * (viewH - thumbH));
 			g.fill(panelX + panelW - 6, cTop, panelX + panelW - 2, cBottom, 0xFF2A3040);
-			g.fill(panelX + panelW - 6, thumbY, panelX + panelW - 2, thumbY + thumbH, ACCENT);
+			g.fill(panelX + panelW - 6, thumbY, panelX + panelW - 2, thumbY + thumbH, accent);
 		}
 
-		g.drawCenteredString(this.font, "Right Shift / Esc to close  -  scroll to browse  -  drag title bar",
+		g.drawCenteredString(this.font, "Esc to close   /   Scroll to browse   /   Hover to turn",
 				panelX + panelW / 2, panelY + panelH - 12, MUTED);
 
 		super.render(g, mouseX, mouseY, partialTick);
@@ -380,21 +424,20 @@ public class ClickGuiScreen extends Screen {
 		double mx = e.x();
 		double my = e.y();
 		if (e.button() == 0 && mx >= panelX && mx <= panelX + panelW
-				&& my >= panelY && my < panelY + 22) {
+				&& my >= panelY && my < panelY + TITLE_HEIGHT) {
 			draggingPanel = true;
 			return true;
 		}
 		// Tab clicks
-		if (mx >= panelX && mx <= panelX + panelW && my >= panelY + 22 && my < panelY + 44) {
-			int tabW = Math.max(1, panelW / TABS.length);
-			int idx = Math.min(TABS.length - 1, Math.max(0, (int) ((mx - panelX) / tabW)));
-			if (!TABS[idx].equals(activeTab)) {
-				activeTab = TABS[idx];
+		int idx = tabAt(mx, my);
+		if (idx >= 0) {
+			if (idx != activeTab) {
+				activeTab = idx;
 				scrollOffset = 0;
 			}
 			return true;
 		}
-		if (my < contentTop() || my > contentBottom()) {
+		if (mx < panelX || mx >= panelX + panelW || my < contentTop() || my >= contentBottom()) {
 			return false;
 		}
 		for (Placed p : layout()) {
