@@ -69,6 +69,20 @@ public final class StructureEsp {
 	public static double range = 8.0; // chunk radius
 	public static int color = 0xFF6CE6;
 
+	// Per-structure toggles (menu rows bind directly).
+	public static boolean showAncientCity = true;
+	public static boolean showTrialChambers = true;
+	public static boolean showBastion = true;
+	public static boolean showEndCity = true;
+	public static boolean showNetherFortress = true;
+	public static boolean showOceanMonument = true;
+	public static boolean showDesertPyramid = true;
+	public static boolean showStronghold = true;
+	public static boolean showWoodlandMansion = true;
+	public static boolean showRuinedPortal = true;
+	public static boolean showVillage = true;
+	public static boolean showRuins = true;
+
 	private static Path configFile() {
 		return FabricLoader.getInstance().getConfigDir().resolve("terribleclient-structure.properties");
 	}
@@ -92,6 +106,18 @@ public final class StructureEsp {
 		throughWalls = parseBool(p, "structure.throughWalls", throughWalls);
 		range = sanitizeRange(parseDouble(p, "structure.range", range), 8.0, 2.0, 24.0);
 		color = parseInt(p, "structure.color", color) & 0xFFFFFF;
+		showAncientCity = parseBool(p, "structure.ancientCity", showAncientCity);
+		showTrialChambers = parseBool(p, "structure.trialChambers", showTrialChambers);
+		showBastion = parseBool(p, "structure.bastion", showBastion);
+		showEndCity = parseBool(p, "structure.endCity", showEndCity);
+		showNetherFortress = parseBool(p, "structure.netherFortress", showNetherFortress);
+		showOceanMonument = parseBool(p, "structure.oceanMonument", showOceanMonument);
+		showDesertPyramid = parseBool(p, "structure.desertPyramid", showDesertPyramid);
+		showStronghold = parseBool(p, "structure.stronghold", showStronghold);
+		showWoodlandMansion = parseBool(p, "structure.woodlandMansion", showWoodlandMansion);
+		showRuinedPortal = parseBool(p, "structure.ruinedPortal", showRuinedPortal);
+		showVillage = parseBool(p, "structure.village", showVillage);
+		showRuins = parseBool(p, "structure.ruins", showRuins);
 	}
 
 	public static void save() {
@@ -103,6 +129,18 @@ public final class StructureEsp {
 		p.setProperty("structure.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("structure.range", Double.toString(range));
 		p.setProperty("structure.color", Integer.toString(color));
+		p.setProperty("structure.ancientCity", Boolean.toString(showAncientCity));
+		p.setProperty("structure.trialChambers", Boolean.toString(showTrialChambers));
+		p.setProperty("structure.bastion", Boolean.toString(showBastion));
+		p.setProperty("structure.endCity", Boolean.toString(showEndCity));
+		p.setProperty("structure.netherFortress", Boolean.toString(showNetherFortress));
+		p.setProperty("structure.oceanMonument", Boolean.toString(showOceanMonument));
+		p.setProperty("structure.desertPyramid", Boolean.toString(showDesertPyramid));
+		p.setProperty("structure.stronghold", Boolean.toString(showStronghold));
+		p.setProperty("structure.woodlandMansion", Boolean.toString(showWoodlandMansion));
+		p.setProperty("structure.ruinedPortal", Boolean.toString(showRuinedPortal));
+		p.setProperty("structure.village", Boolean.toString(showVillage));
+		p.setProperty("structure.ruins", Boolean.toString(showRuins));
 		try (OutputStream out = Files.newOutputStream(configFile())) {
 			p.store(out, "TerribleClient Structure Detector settings");
 		} catch (IOException e) {
@@ -149,6 +187,24 @@ public final class StructureEsp {
 	public static void disableForSession() {
 		enabled = false;
 		found.clear();
+	}
+
+	private static boolean ruleEnabled(String name) {
+		return switch (name) {
+			case "Ancient City" -> showAncientCity;
+			case "Trial Chambers" -> showTrialChambers;
+			case "Bastion Remnant" -> showBastion;
+			case "End City" -> showEndCity;
+			case "Nether Fortress" -> showNetherFortress;
+			case "Ocean Monument" -> showOceanMonument;
+			case "Desert Pyramid" -> showDesertPyramid;
+			case "Stronghold" -> showStronghold;
+			case "Woodland Mansion" -> showWoodlandMansion;
+			case "Ruined Portal" -> showRuinedPortal;
+			case "Village" -> showVillage;
+			case "Ruins" -> showRuins;
+			default -> true;
+		};
 	}
 
 	private static void ensureRules() {
@@ -256,7 +312,10 @@ public final class StructureEsp {
 				if (section == null || section.hasOnlyAir()) {
 					continue;
 				}
-				if (!section.maybeHas(state -> blockToRule.containsKey(state.getBlock()))) {
+				if (!section.maybeHas(state -> {
+					Rule r = blockToRule.get(state.getBlock());
+					return r != null && ruleEnabled(r.name());
+				})) {
 					continue;
 				}
 				int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
@@ -264,7 +323,7 @@ public final class StructureEsp {
 					for (int z = 0; z < 16; z++) {
 						for (int x = 0; x < 16; x++) {
 							Rule rule = blockToRule.get(section.getBlockState(x, y, z).getBlock());
-							if (rule == null) {
+							if (rule == null || !ruleEnabled(rule.name())) {
 								continue;
 							}
 							List<BlockPos> list = byRule.computeIfAbsent(rule, k -> new ArrayList<>());
