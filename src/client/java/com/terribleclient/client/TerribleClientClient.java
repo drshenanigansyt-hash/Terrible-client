@@ -285,6 +285,12 @@ public class TerribleClientClient implements ClientModInitializer {
 		});
 	}
 
+	/** Every per-module toggle hotkey shown in the in-menu Keybind Editor. */
+	static List<KeyMapping> moduleKeys() {
+		return List.of(toggleKey, freecamKey, blockEspToggleKey, blockEspKey, containerKey, baseFinderKey,
+				itemEspKey, signReaderKey);
+	}
+
 	static boolean isMenuKey(KeyEvent event) {
 		return event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || menuKey.matches(event);
 	}
