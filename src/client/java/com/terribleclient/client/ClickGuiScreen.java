@@ -812,6 +812,7 @@ public class ClickGuiScreen extends Screen {
 		// Keybinds don't fire while a screen is open, so the menu key is handled here
 		if (TerribleClientClient.isMenuKey(e)) {
 			if (!menuKeyHeld) {
+				TerribleClientClient.onMenuClosedByKey(e);
 				this.onClose();
 			}
 			return true;
