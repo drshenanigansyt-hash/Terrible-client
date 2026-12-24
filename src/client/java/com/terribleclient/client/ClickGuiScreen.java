@@ -20,7 +20,13 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.sounds.SoundEvents;
+
+import com.terribleclient.TerribleClient;
 
 /** Right Shift menu: toggles, sliders and colour pickers for every feature. */
 public class ClickGuiScreen extends Screen {
@@ -34,6 +40,9 @@ public class ClickGuiScreen extends Screen {
 	private static final int MUTED = 0xFF98A1B3;
 
 	private static final int HERO_H = 50;
+	// Model textures hold 16 views of one model, turning from left to right, in a 4x4 grid
+	private static final int MODEL_VIEW = 192;
+	private static final int MODEL_REST = 12;
 	private static final int NAV_TOP = 42;
 	private static final int NAV_H = 22;
 	private static final int CATEGORY_H = 16;
@@ -47,7 +56,18 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, ENTITY, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE, SETTINGS
+		PLAYER("scout"), ENTITY, CHEST("vault"), RADAR("relay"), CAMERA("orbit"), BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE, SETTINGS;
+
+		/** 3D model shown at the top of the page, or null. */
+		final Identifier model;
+
+		Icon() {
+			this.model = null;
+		}
+
+		Icon(String model) {
+			this.model = TerribleClient.id("textures/gui/" + model + ".png");
+		}
 	}
 
 	/** Sidebar groups. Pages must be listed in this order in buildTabs(). */
@@ -193,6 +213,7 @@ public class ClickGuiScreen extends Screen {
 	private float navScroll;
 	private int navScrollTarget;
 	private float scroll;
+	private float modelView = MODEL_REST;
 	private int scrollTarget;
 	private int accent = tabs.get(active).accent;
 	/** Opacity applied to everything drawn through the helpers below. */
@@ -379,7 +400,7 @@ public class ClickGuiScreen extends Screen {
 								Row.slider("Range", () -> Settings.signRange, v -> Settings.signRange = v, 8, 256, "m"),
 								Row.toggle("Alerts (chat + sound)", () -> Settings.signAlerts,
 										v -> Settings.signAlerts = v))),
-				new Tab(Category.CLIENT, "Menu & Config", "Profiles, keybinds and menu options", 0xFF8B9DFF, Icon.SETTINGS,
+				new Tab(Category.CLIENT, "Settings", "Profiles, keybinds and menu options", 0xFF8B9DFF, Icon.SETTINGS,
 						Row.toggle("Click sounds", () -> Settings.uiSounds, v -> Settings.uiSounds = v),
 						List.of(
 								Row.header("Configuration"),
@@ -437,7 +458,7 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private int contentTop() {
-		return panelY + HERO_H;
+		return panelY + heroH();
 	}
 
 	private int contentBottom() {
@@ -466,12 +487,23 @@ public class ClickGuiScreen extends Screen {
 		return out;
 	}
 
+	private int heroH() {
+		if (tab().icon.model == null) {
+			return HERO_H;
+		}
+		return panelH < 260 ? 64 : 88;
+	}
+
+	private int heroSwitchY() {
+		return tab().icon.model == null ? panelY + 18 : panelY + (heroH() - SWITCH_H) / 2 + 2;
+	}
+
 	private int heroSwitchX() {
 		return contentX() + contentW() - SWITCH_W - 4;
 	}
 
 	private boolean overHeroSwitch(double mx, double my) {
-		return inside(mx, my, heroSwitchX() - 6, panelY + 12, SWITCH_W + 12, 26);
+		return inside(mx, my, heroSwitchX() - 6, heroSwitchY() - 6, SWITCH_W + 12, 26);
 	}
 
 	/** Top of a sidebar entry within the unscrolled page list. */
@@ -588,6 +620,10 @@ public class ClickGuiScreen extends Screen {
 		navY = approach(navY, navOffset(active), dt, 18f);
 		navScroll = approach(navScroll, navScrollTarget, dt, 20f);
 		scroll = approach(scroll, scrollTarget, dt, 20f);
+		// The model turns towards the pointer, then eases back
+		boolean overHero = !draggingPanel && inside(mouseX, mouseY, contentX(), panelY, contentW(), heroH());
+		float view = overHero ? 15f * (mouseX - contentX()) / contentW() : MODEL_REST;
+		modelView = approach(modelView, view, dt, 16f);
 		accent = Shapes.mix(accent, tab().accent, 1f - (float) Math.exp(-12f * dt));
 		if (page >= 1f && navY == navOffset(active)) {
 			accent = tab().accent;
@@ -668,10 +704,28 @@ public class ClickGuiScreen extends Screen {
 		float outer = alpha;
 		alpha = outer * in;
 		int x = contentX() + 2;
-		text(g, t.name, x, panelY + 15, TEXT);
-		text(g, clip(t.description, contentW() - SWITCH_W - 16), x, panelY + 27, MUTED);
+		int y = panelY + 15;
+		if (t.icon.model != null) {
+			int size = heroH() - 6;
+			int view = clamp(Math.round(modelView), 0, 15);
+			g.blit(RenderPipelines.GUI_TEXTURED, t.icon.model, contentX() - 2, panelY + 5,
+					view % 4 * MODEL_VIEW, view / 4 * MODEL_VIEW, size, size,
+					MODEL_VIEW, MODEL_VIEW, MODEL_VIEW * 4, MODEL_VIEW * 4, fade(0xFFFFFFFF));
+			x += size + 2;
+			y = panelY + heroH() / 2 - 14;
+		}
+		int width = heroSwitchX() - 8 - x;
+		text(g, t.name, x, y, TEXT);
+		if (t.icon.model == null) {
+			text(g, clip(t.description, width), x, y + 12, MUTED);
+		} else {
+			for (FormattedText line : this.font.getSplitter().splitLines(t.description, width, Style.EMPTY)) {
+				y += this.font.lineHeight + 2;
+				text(g, line.getString(), x, y, MUTED);
+			}
+		}
 		alpha = outer;
-		toggle(g, heroSwitchX(), panelY + 18, t.master);
+		toggle(g, heroSwitchX(), heroSwitchY(), t.master);
 	}
 
 	private void renderRows(GuiGraphics g) {

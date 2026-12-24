@@ -4,7 +4,7 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 
 ## Features
 
-- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Entity ESP, Freecam, Containers, Block ESP, Item ESP, Spawners, Structures, Base Finder, Sign Reader, Menu & Config), grouped into Players, World, Base hunting and Client, each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (modules have their own config files).
+- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Entity ESP, Freecam, Containers, Block ESP, Item ESP, Spawners, Structures, Base Finder, Sign Reader, Settings), grouped into Players, World, Base hunting and Client, each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (modules have their own config files).
 - **Player ESP** — boxes, crosshair tracers, through-wall rendering, filled volume, health bars, name tags with distance/health/held item, and health-based or smooth distance colours. Range and glow are horizontal, so from the surface you still see players deep underground (all the way to bedrock) inside loaded chunks.
 - **Entity ESP** — boxes, crosshair tracers and name tags (name, distance, health) for non-player living entities (mobs, animals, armor stands, etc.); through-walls, range 16–128m, colour, own config file.
 - **Container ESP** — boxes/tracers for chests, barrels, shulkers, ender chests, dispensers/droppers/crafters, hoppers, furnaces, brewing stands.
@@ -12,7 +12,7 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 - **Sign Reader** — shows the text of written signs from a distance and through walls, with optional alerts.
 - **Spawners** — finds mob spawners (with the mob's name) and trial spawners.
 - **Structures** — guesses at villages, trial chambers, ancient cities and more from their signature blocks. Pick exactly which structure types to hunt on the Structures page.
-- **Keybind editor & config profiles** — open them from the menu's **Client → Menu & Config** page. The keybind editor lists every module hotkey: click it, press a key or mouse button to bind, Backspace clears. Config profiles save every module's settings/selected blocks under a name (`config/terribleclient-profiles/<name>`) and load or delete them live.
+- **Keybind editor & config profiles** — open them from the menu's **Client → Settings** page. The keybind editor lists every module hotkey: click it, press a key or mouse button to bind, Backspace clears. Config profiles save every module's settings/selected blocks under a name (`config/terribleclient-profiles/<name>`) and load or delete them live.
 - **Block ESP** — pick any block in the game from a searchable picker (`Block ESP` page → `Choose blocks...`), then highlight boxes/tracers around it in loaded chunks, with through-walls, range (8–128m) and colour controls.
 - **Item ESP** — highlight dropped items with boxes, crosshair tracers and name tags showing item name, stack count and distance; through-walls, range (8–128m) and colour controls on its own menu page.
 - **Freecam** — detaches the camera; look around anywhere in already-loaded chunks. Purely local; does not move the player or send extra packets.
@@ -52,3 +52,14 @@ Output jar: `build/libs/terribleclient-1.0.0.jar` (also `terribleclient-1.0.0.ja
 ## Automatic updates (Windows)
 
 Download `auto-update.bat` and `auto-update.ps1` into the same folder and double-click `auto-update.bat`. The first time, drag your profile's `mods` folder into the window and press Enter. Leave the window open: it checks GitHub every 2 minutes and installs new versions once Minecraft is closed.
+
+## 3D menu models
+
+The Player ESP, Containers, Base Finder and Freecam pages show a model that turns as you move the pointer across the top of the page. Each model is a texture with 16 views, so Blender is only needed to change the art. To regenerate it with Blender 4.2 and a JDK, run this from the project root before building:
+
+```sh
+blender -b -t 8 --python-exit-code 1 -P art/menu.py -- build/menu
+java art/Pack.java build/menu
+```
+
+The first command also saves an editable `build/menu/Terrible-Models.blend`.
