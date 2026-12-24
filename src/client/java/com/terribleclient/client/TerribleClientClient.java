@@ -157,8 +157,15 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (mc.level == null || mc.player == null) {
 				return;
 			}
-			PoseStack pose = context.matrices();
-			MultiBufferSource source = context.consumers();
+			// Fabric's BEFORE_DEBUG_RENDER can fire before the world render context is
+			// prepared (first frame after joining a world, and under third-party renderers
+			// such as Sodium), leaving these null. The context stack is vanilla's identity
+			// PoseStack and the consumers are the world buffer source, so fall back to
+			// equivalents instead of crashing with a NullPointerException.
+			PoseStack ctxPose = context.matrices();
+			MultiBufferSource ctxSource = context.consumers();
+			PoseStack pose = ctxPose != null ? ctxPose : new PoseStack();
+			MultiBufferSource source = ctxSource != null ? ctxSource : mc.renderBuffers().bufferSource();
 
 			Vec3 cam = mc.gameRenderer.getMainCamera().position();
 			pose.pushPose();
