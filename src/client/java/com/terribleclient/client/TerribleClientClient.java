@@ -58,6 +58,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	// Right Shift opens/closes the menu
 	private static KeyMapping menuKey;
 	private static KeyMapping freecamKey;
+	private static KeyMapping blockEspKey;
 	private static final Set<AbstractClientPlayer> glowing = new HashSet<>();
 	// Container positions refreshed periodically while Container ESP is on
 	private static final List<BlockPos> containers = new ArrayList<>();
@@ -77,6 +78,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Settings.load();
+		BlockEsp.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("main"));
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -94,6 +96,11 @@ public class TerribleClientClient implements ClientModInitializer {
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_F8,
 				category));
+		blockEspKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.block_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_B,
+				category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (menuKey.consumeClick()) {
@@ -110,6 +117,12 @@ public class TerribleClientClient implements ClientModInitializer {
 				Freecam.toggle(client);
 			}
 			Freecam.tick(client);
+			while (blockEspKey.consumeClick()) {
+				if (client.screen == null) {
+					client.setScreen(new BlockEspScreen());
+				}
+			}
+			BlockEsp.tick(client);
 			if (Settings.playerEsp && Settings.playerGlow) {
 				applyGlow();
 			} else if (!glowing.isEmpty()) {
@@ -150,7 +163,7 @@ public class TerribleClientClient implements ClientModInitializer {
 		// so buffers must never be held across a switch. Draw in sequential passes
 		// (all lines, then fills, then text), obtaining each buffer inside its pass.
 		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> {
-			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder) {
+			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder && !BlockEsp.isEnabled()) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -189,6 +202,12 @@ public class TerribleClientClient implements ClientModInitializer {
 							source.getBuffer(Settings.baseThroughWalls
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							() -> Settings.baseFinder = false);
+				}
+				if (BlockEsp.isEnabled()) {
+					safeRender("block esp lines", () -> BlockEsp.renderLines(
+							source.getBuffer(BlockEsp.isThroughWalls()
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							BlockEsp::disableForSession);
 				}
 				if (Settings.playerEsp && Settings.playerFill) {
 					safeRender("player fill", () -> renderPlayerFills(mc,
