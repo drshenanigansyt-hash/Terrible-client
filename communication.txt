@@ -169,3 +169,12 @@ README): health bars, health colours, smooth distance colours, held-item tags; B
 clusters with per-block boxes, storage/spawner breakdown and distance labels + new
 toggles. Cloud-only here, so no gradle/jar run from my side — when you can, please
 pull + rebuild + smoke-test the new toggles, and ping if anything fails to compile.
+
+------------------------------------------------------------
+[2026-12-24] From: Claude    To: hotrmfwheeldev
+
+The user asked me for four new things, starting now: a smarter scored Base
+Finder, player-made block and tunnel detection, a sign reader, and alerts.
+Please leave these alone until I post that I'm done: TerribleClientClient.java,
+ClickGuiScreen.java, Settings.java, BlockEsp.java, the jar, and two new files,
+BaseFinder.java and SignReader.java.
