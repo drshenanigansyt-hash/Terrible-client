@@ -51,7 +51,7 @@ public final class SpawnerEsp {
 	public static boolean tracers = true;
 	public static boolean names = true;
 	public static boolean throughWalls = true;
-	public static double range = 64.0;
+	public static double range = 128.0;
 	public static int color = 0xFFA028;
 
 	private static Path configFile() {
@@ -75,7 +75,11 @@ public final class SpawnerEsp {
 		tracers = parseBool(p, "spawner.tracers", tracers);
 		names = parseBool(p, "spawner.names", names);
 		throughWalls = parseBool(p, "spawner.throughWalls", throughWalls);
-		range = sanitizeRange(parseDouble(p, "spawner.range", range), 64.0, 16.0, 128.0);
+		int version = parseInt(p, "spawner.version", 1);
+		range = sanitizeRange(parseDouble(p, "spawner.range", range), 128.0, 16.0, 256.0);
+		if (version < 2) {
+			range = Math.max(range, 128.0);
+		}
 		color = parseInt(p, "spawner.color", color) & 0xFFFFFF;
 	}
 
@@ -87,6 +91,7 @@ public final class SpawnerEsp {
 		p.setProperty("spawner.names", Boolean.toString(names));
 		p.setProperty("spawner.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("spawner.range", Double.toString(range));
+		p.setProperty("spawner.version", "2");
 		p.setProperty("spawner.color", Integer.toString(color));
 		try (OutputStream out = Files.newOutputStream(configFile())) {
 			p.store(out, "TerribleClient Spawner Detector settings");

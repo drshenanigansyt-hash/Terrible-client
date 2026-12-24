@@ -98,7 +98,7 @@ public final class BaseFinder {
 	private record Site(AABB box, List<AABB> blocks, int score, String reasons) {
 	}
 
-	private static final int CHUNKS_PER_TICK = 2;
+	private static final int CHUNKS_PER_TICK = 4;
 	private static final int RESCAN_TICKS = 200;
 	private static final int REBUILD_TICKS = 10;
 	private static final int MAX_BLOCK_BOXES = 32;
@@ -140,7 +140,9 @@ public final class BaseFinder {
 
 	/** Scans a few chunks per tick, nearest unseen ones first, then the ones scanned longest ago. */
 	private static void scanChunks(Minecraft mc) {
-		int radius = (int) Math.ceil(Settings.baseRange / 16.0);
+		// Never look past the chunks the client actually has loaded.
+		int radius = Math.min((int) Math.ceil(Settings.baseRange / 16.0),
+				mc.options.getEffectiveRenderDistance() + 1);
 		ChunkPos center = mc.player.chunkPosition();
 		scanned.keySet().removeIf(key -> Math.abs(ChunkPos.getX(key) - center.x) > radius
 				|| Math.abs(ChunkPos.getZ(key) - center.z) > radius);

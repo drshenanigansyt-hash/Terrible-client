@@ -16,6 +16,7 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 - **Block ESP** — pick any block in the game from a searchable picker (`Block ESP` page → `Choose blocks...`), then highlight boxes/tracers around it in loaded chunks, with through-walls, range (8–128m) and colour controls.
 - **Item ESP** — highlight dropped items with boxes, crosshair tracers and name tags showing item name, stack count and distance; through-walls, range (8–128m) and colour controls on its own menu page.
 - **Freecam** — detaches the camera; look around anywhere in already-loaded chunks. Purely local; does not move the player or send extra packets.
+- **Extended ranges** — raised defaults and slider caps: Player ESP 256m default / 512m max, Base Finder 256m / 512m (both horizontal), Containers 128m / 512m, Item ESP 128m / 256m, Block ESP 96m / 256m, Spawners 128m / 256m, Entity ESP 128m / 256m, Structures 12 / 32 chunks. Old saved configs are migrated up automatically. Actual reach is still capped by loaded chunks and the server's entity tracking range.
 - **Packet-clean** — no packets beyond vanilla; all ESP is local rendering of data the client already has.
 
 ## Packet-clean / anticheat visibility

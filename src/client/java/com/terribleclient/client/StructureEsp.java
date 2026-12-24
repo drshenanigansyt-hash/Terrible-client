@@ -66,7 +66,7 @@ public final class StructureEsp {
 	public static boolean tracers = false;
 	public static boolean names = true;
 	public static boolean throughWalls = true;
-	public static double range = 8.0; // chunk radius
+	public static double range = 12.0; // chunk radius
 	public static int color = 0xFF6CE6;
 
 	// Per-structure toggles (menu rows bind directly).
@@ -104,7 +104,11 @@ public final class StructureEsp {
 		tracers = parseBool(p, "structure.tracers", tracers);
 		names = parseBool(p, "structure.names", names);
 		throughWalls = parseBool(p, "structure.throughWalls", throughWalls);
-		range = sanitizeRange(parseDouble(p, "structure.range", range), 8.0, 2.0, 24.0);
+		int version = parseInt(p, "structure.version", 1);
+		range = sanitizeRange(parseDouble(p, "structure.range", range), 12.0, 2.0, 32.0);
+		if (version < 2) {
+			range = Math.max(range, 12.0);
+		}
 		color = parseInt(p, "structure.color", color) & 0xFFFFFF;
 		showAncientCity = parseBool(p, "structure.ancientCity", showAncientCity);
 		showTrialChambers = parseBool(p, "structure.trialChambers", showTrialChambers);
@@ -128,6 +132,7 @@ public final class StructureEsp {
 		p.setProperty("structure.names", Boolean.toString(names));
 		p.setProperty("structure.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("structure.range", Double.toString(range));
+		p.setProperty("structure.version", "2");
 		p.setProperty("structure.color", Integer.toString(color));
 		p.setProperty("structure.ancientCity", Boolean.toString(showAncientCity));
 		p.setProperty("structure.trialChambers", Boolean.toString(showTrialChambers));

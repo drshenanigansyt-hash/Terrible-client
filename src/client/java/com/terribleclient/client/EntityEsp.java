@@ -49,7 +49,7 @@ public final class EntityEsp {
 	public static boolean tracers = true;
 	public static boolean names = true;
 	public static boolean throughWalls = true;
-	public static double range = 64.0;
+	public static double range = 128.0;
 	public static int color = 0x46E646;
 
 	private static Path configFile() {
@@ -73,7 +73,11 @@ public final class EntityEsp {
 		tracers = parseBool(p, "entity.tracers", tracers);
 		names = parseBool(p, "entity.names", names);
 		throughWalls = parseBool(p, "entity.throughWalls", throughWalls);
-		range = sanitizeRange(parseDouble(p, "entity.range", range), 64.0, 16.0, 128.0);
+		int version = parseInt(p, "entity.version", 1);
+		range = sanitizeRange(parseDouble(p, "entity.range", range), 128.0, 16.0, 256.0);
+		if (version < 2) {
+			range = Math.max(range, 128.0);
+		}
 		color = parseInt(p, "entity.color", color) & 0xFFFFFF;
 	}
 
@@ -85,6 +89,7 @@ public final class EntityEsp {
 		p.setProperty("entity.names", Boolean.toString(names));
 		p.setProperty("entity.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("entity.range", Double.toString(range));
+		p.setProperty("entity.version", "2");
 		p.setProperty("entity.color", Integer.toString(color));
 		try (OutputStream out = Files.newOutputStream(configFile())) {
 			p.store(out, "TerribleClient Entity ESP settings");
