@@ -426,7 +426,7 @@ public final class BlockEsp {
 		line(buf, pose, x0, y0, z0, x1, y0, z0, r, g, b, a, width);
 		line(buf, pose, x1, y0, z0, x1, y0, z1, r, g, b, a, width);
 		line(buf, pose, x1, y0, z1, x0, y0, z1, r, g, b, a, width);
-		line(buf, pose, x0, y0, z0, x0, y0, z0, r, g, b, a, width);
+		line(buf, pose, x0, y0, z1, x0, y0, z0, r, g, b, a, width);
 		// Top rectangle
 		line(buf, pose, x0, y1, z0, x1, y1, z0, r, g, b, a, width);
 		line(buf, pose, x1, y1, z0, x1, y1, z1, r, g, b, a, width);
