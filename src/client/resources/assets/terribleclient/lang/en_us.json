@@ -8,5 +8,10 @@
 	"key.terribleclient.spawner_esp": "Toggle Spawner Detector",
 	"key.terribleclient.structure_esp": "Toggle Structure Detector",
 	"key.category.terribleclient.detectors": "Terrible Client Detectors",
-	"key.terribleclient.entity_esp": "Toggle Entity ESP"
+	"key.terribleclient.entity_esp": "Toggle Entity ESP",
+	"key.terribleclient.toggle_block_esp": "Toggle Block ESP",
+	"key.terribleclient.toggle_containers": "Toggle Container ESP",
+	"key.terribleclient.toggle_base_finder": "Toggle Base Finder",
+	"key.terribleclient.toggle_item_esp": "Toggle Item ESP",
+	"key.terribleclient.toggle_sign_reader": "Toggle Sign Reader"
 }
