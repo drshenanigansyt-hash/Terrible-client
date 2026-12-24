@@ -18,6 +18,18 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 - **Freecam** — detaches the camera; look around anywhere in already-loaded chunks. Purely local; does not move the player or send extra packets.
 - **Packet-clean** — no packets beyond vanilla; all ESP is local rendering of data the client already has.
 
+## Packet-clean / anticheat visibility
+
+Terrible Client deliberately never sends anything of its own:
+- **No networking code**: no outgoing chat, commands, interactions, inventory clicks, movement changes, custom payloads or plugin channels. A full source audit finds zero packet/network API calls.
+- **Local data only**: players, entities, block entities, signs, spawners and chunks come from data the server already sent to the client. Chunk lookups always use `getChunk(..., false)`, so no chunk requests are made.
+- **Local feedback only**: alerts, action-bar toggles and menu sounds use `LocalPlayer.displayClientMessage` and the local `SoundManager` only.
+- **Freecam is visual**: it moves only the local camera and zeroes local movement input; the player's position is unchanged and look rotation behaves like vanilla looking around.
+- **Glow is local**: entity glow flags are set on the client-side entity object only.
+- **Server-visible caveat**: Fabric Loader itself exposes the usual modded Fabric handshake/brand; nothing in this mod adds to it. Server-side anticheats only see the same packets a vanilla client sends, so detection would only be visual/behavioural (e.g. acting on hidden info or screenshots).
+
+When adding features, keep this rule: **if it needs a packet, it doesn't belong in this client.**
+
 ## Controls
 
 Every module has its own hotkey that **you** assign: open **Options → Controls → Key Binds** and look under **Terrible Client** (Player ESP, Freecam, Container ESP, Base Finder, Block ESP toggle, Block ESP picker, Item ESP, Sign Reader) and **Terrible Client Detectors** (Entity ESP, Spawner Detector, Structure Detector). All module hotkeys are unbound by default — nothing is bound until you pick a button. Toggling with a hotkey shows a short action-bar ON/OFF message.
