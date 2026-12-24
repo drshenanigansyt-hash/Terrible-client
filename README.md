@@ -4,10 +4,11 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 
 ## Features
 
-- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Containers, Base Finder, Block ESP, Item ESP, Freecam), each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (Block ESP in `config/terribleclient-blockesp.properties`).
+- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Containers, Base Finder, Block ESP, Item ESP, Sign Reader, Freecam), each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (Block ESP in `config/terribleclient-blockesp.properties`).
 - **Player ESP** — boxes, crosshair tracers, through-wall rendering, filled volume, health bars, name tags with distance/health/held item, and health-based or smooth distance colours.
 - **Container ESP** — boxes/tracers for chests, barrels, shulkers, ender chests, dispensers/droppers/crafters, hoppers, furnaces, brewing stands.
-- **Base Finder** — connected clusters of base-type block entities (storage, beds, enchanting tables, beacons, lecterns, conduits, jukeboxes, pots, optional spawners), with per-block boxes, storage/spawner counts and distance labels.
+- **Base Finder** — scores clues to player bases (storage, player-made blocks, dug tunnels) and shows places above a minimum score, with boxes, labels, and chat and sound alerts. Common blocks count for less near natural structures such as villages and dungeons.
+- **Sign Reader** — shows the text of written signs from a distance and through walls, with optional alerts.
 - **Block ESP** — pick any block in the game from a searchable picker (`Block ESP` page → `Choose blocks...`), then highlight boxes/tracers around it in loaded chunks, with through-walls, range (8–128m) and colour controls.
 - **Item ESP** — highlight dropped items with boxes, crosshair tracers and name tags showing item name, stack count and distance; through-walls, range (8–128m) and colour controls on its own menu page.
 - **Freecam** — detaches the camera; look around anywhere in already-loaded chunks. Purely local; does not move the player or send extra packets.

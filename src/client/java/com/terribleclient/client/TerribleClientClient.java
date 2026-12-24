@@ -1,15 +1,10 @@
 package com.terribleclient.client;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -34,23 +29,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
-import net.minecraft.world.level.block.entity.BeaconBlockEntity;
-import net.minecraft.world.level.block.entity.BedBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.ConduitBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
-import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
-import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
-import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
-import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
-import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
@@ -70,23 +56,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	// Container positions refreshed periodically while Container ESP is on
 	private static final List<BlockPos> containers = new ArrayList<>();
 	private static int containerScanTick;
-	private static int baseScanTick;
 	private static Object lastLevel;
-
-	private record BaseCluster(AABB box, int blocks, int storage, int spawners, int distance) {
-	}
-
-	private record BaseBlock(BlockPos pos, boolean storage, boolean spawner) {
-	}
-
-	private record Cell(int x, int y, int z) {
-	}
-
-	private static final int MAX_BASE_BLOCKS = 1024;
-
-	// Detected base clusters (groups of base-type block entities), refreshed periodically
-	private static final List<BaseCluster> bases = new ArrayList<>();
-	private static final List<BlockPos> baseBlocks = new ArrayList<>();
 
 	@Override
 	public void onInitializeClient() {
@@ -155,8 +125,6 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (client.level != lastLevel) {
 				lastLevel = client.level;
 				containers.clear();
-				bases.clear();
-				baseBlocks.clear();
 				clearGlow();
 			}
 			if (Settings.containerEsp) {
@@ -171,25 +139,18 @@ public class TerribleClientClient implements ClientModInitializer {
 					containers.clear();
 				}
 			}
-			if (Settings.baseFinder) {
-				if (baseScanTick++ % 10 == 0) {
-					safeUpdate("base finder scan", TerribleClientClient::updateBases,
-							() -> Settings.baseFinder = false);
-				}
-			} else {
-				baseScanTick = 0;
-				bases.clear();
-				baseBlocks.clear();
-			}
+			safeUpdate("base finder", () -> BaseFinder.tick(client), () -> Settings.baseFinder = false);
+			safeUpdate("sign reader", () -> SignReader.tick(client), () -> Settings.signReader = false);
 		});
 
-		// 1.21.11: drawing event for lines/overlays, just before vanilla debug rendering.
+		// Draw at the end of the main pass. Earlier events such as BEFORE_DEBUG_RENDER run before
+		// the world is painted, so anything flushed there gets painted over.
 		// IMPORTANT: BufferSource ends the previous builder when the render type switches,
 		// so buffers must never be held across a switch. Draw in sequential passes
 		// (all lines, then fills, then text), obtaining each buffer inside its pass.
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> {
+		WorldRenderEvents.END_MAIN.register(context -> {
 			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder && !BlockEsp.isEnabled()
-					&& !Settings.itemEsp) {
+					&& !Settings.itemEsp && !Settings.signReader) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -220,7 +181,7 @@ public class TerribleClientClient implements ClientModInitializer {
 							() -> Settings.containerEsp = false);
 				}
 				if (Settings.baseFinder) {
-					safeRender("base lines", () -> renderBaseLines(
+					safeRender("base lines", () -> BaseFinder.renderLines(
 							source.getBuffer(Settings.baseThroughWalls
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							() -> Settings.baseFinder = false);
@@ -247,9 +208,13 @@ public class TerribleClientClient implements ClientModInitializer {
 					safeRender("player name tags", () -> renderPlayerLabels(mc, pose, source),
 							() -> Settings.playerNames = false);
 				}
-				if (Settings.baseFinder) {
-					safeRender("base labels", () -> renderBaseLabels(mc, pose, source),
-							() -> Settings.baseFinder = false);
+				if (Settings.baseFinder && Settings.baseLabels) {
+					safeRender("base labels", () -> BaseFinder.renderLabels(mc, pose, source),
+							() -> Settings.baseLabels = false);
+				}
+				if (Settings.signReader) {
+					safeRender("sign labels", () -> SignReader.renderLabels(mc, pose, source),
+							() -> Settings.signReader = false);
 				}
 				if (Settings.itemEsp && Settings.itemNames) {
 					safeRender("item labels", () -> ItemEsp.renderLabels(mc, pose, source),
@@ -257,6 +222,9 @@ public class TerribleClientClient implements ClientModInitializer {
 				}
 			} finally {
 				pose.popPose();
+				if (source instanceof MultiBufferSource.BufferSource buffers) {
+					buffers.endBatch();
+				}
 			}
 		});
 	}
@@ -424,52 +392,25 @@ public class TerribleClientClient implements ClientModInitializer {
 		}
 		double cx = (box.minX + box.maxX) / 2.0;
 		double cz = (box.minZ + box.maxZ) / 2.0;
-		drawBillboardText(mc, pose, source, text.toString(), cx, box.maxY + 0.35, cz);
+		drawLabel(mc, pose, source, List.of(text.toString()), cx, box.maxY + 0.35, cz);
 	}
 
-	private static void drawBillboardText(Minecraft mc, PoseStack pose, MultiBufferSource source,
-										  String text, double x, double y, double z) {
+	/** Lines of text that always face the camera, kept readable at any distance. */
+	static void drawLabel(Minecraft mc, PoseStack pose, MultiBufferSource source,
+						  List<String> lines, double x, double y, double z) {
+		Camera camera = mc.gameRenderer.getMainCamera();
+		float scale = 0.025f * (float) Math.max(1.0, camera.position().distanceTo(new Vec3(x, y, z)) / 10.0);
 		pose.pushPose();
 		pose.translate(x, y, z);
-		pose.mulPose(mc.gameRenderer.getMainCamera().rotation().conjugate(new Quaternionf()));
-		pose.last().pose().scale(-0.04f, -0.04f, 0.04f);
-		mc.font.drawInBatch(text, -mc.font.width(text) / 2f, 0, -1, true,
-				pose.last().pose(), source, Font.DisplayMode.SEE_THROUGH, 0xB0000000, 15728880);
+		pose.mulPose(camera.rotation());
+		pose.scale(scale, -scale, scale);
+		int top = -lines.size() * mc.font.lineHeight;
+		for (int i = 0; i < lines.size(); i++) {
+			String text = lines.get(i);
+			mc.font.drawInBatch(text, -mc.font.width(text) / 2f, top + i * mc.font.lineHeight, -1, false,
+					pose.last().pose(), source, Font.DisplayMode.SEE_THROUGH, 0x90000000, 15728880);
+		}
 		pose.popPose();
-	}
-
-	private static void renderBaseLines(VertexConsumer buf, PoseStack pose) {
-		int r = (Settings.baseColor >> 16) & 0xFF;
-		int g = (Settings.baseColor >> 8) & 0xFF;
-		int b = Settings.baseColor & 0xFF;
-		for (BaseCluster cluster : bases) {
-			drawBox(buf, pose, cluster.box(), r, g, b, 255, 2.0f);
-		}
-		if (Settings.baseShowBlocks) {
-			for (BlockPos pos : baseBlocks) {
-				drawBox(buf, pose, new AABB(pos).inflate(0.015), r, g, b, 160, 1.25f);
-			}
-		}
-	}
-
-	private static void renderBaseLabels(Minecraft mc, PoseStack pose, MultiBufferSource source) {
-		if (!Settings.baseLabels) {
-			return;
-		}
-		for (BaseCluster cluster : bases) {
-			AABB box = cluster.box();
-			StringBuilder text = new StringBuilder("Base x").append(cluster.blocks());
-			if (cluster.storage() > 0) {
-				text.append(" | ").append(cluster.storage()).append(" storage");
-			}
-			if (cluster.spawners() > 0) {
-				text.append(" | ").append(cluster.spawners())
-						.append(cluster.spawners() == 1 ? " spawner" : " spawners");
-			}
-			text.append(" | ").append(cluster.distance()).append("m");
-			drawBillboardText(mc, pose, source, text.toString(),
-					(box.minX + box.maxX) / 2.0, box.maxY + 0.4, (box.minZ + box.maxZ) / 2.0);
-		}
 	}
 
 	private static void renderContainers(Minecraft mc, VertexConsumer buf, PoseStack pose) {
@@ -600,144 +541,6 @@ public class TerribleClientClient implements ClientModInitializer {
 		return false;
 	}
 
-	/** Block entities that indicate a player base (storage + utility blocks players place). */
-	private static boolean isBaseBlock(BlockEntity be) {
-		if (be instanceof SpawnerBlockEntity) {
-			return Settings.baseSpawners;
-		}
-		return be instanceof BaseContainerBlockEntity
-				|| be instanceof EnderChestBlockEntity
-				|| be instanceof BedBlockEntity
-				|| be instanceof EnchantingTableBlockEntity
-				|| be instanceof BeaconBlockEntity
-				|| be instanceof LecternBlockEntity
-				|| be instanceof ConduitBlockEntity
-				|| be instanceof JukeboxBlockEntity
-				|| be instanceof DecoratedPotBlockEntity;
-	}
-
-	private static boolean isBaseStorage(BlockEntity be) {
-		return be instanceof BaseContainerBlockEntity || be instanceof EnderChestBlockEntity;
-	}
-
-	/**
-	 * Finds base clusters: connected groups (24-block links) of at least
-	 * baseMinBlocks base-type block entities in already-loaded chunks.
-	 * Uses a BFS over a 16-block spatial hash so clusters never overlap.
-	 */
-	private static void updateBases() {
-		bases.clear();
-		baseBlocks.clear();
-		Minecraft mc = Minecraft.getInstance();
-		if (mc.level == null || mc.player == null) {
-			return;
-		}
-		double rangeSq = Settings.baseRange * Settings.baseRange;
-		Vec3 feet = mc.player.position();
-		List<BaseBlock> blocks = new ArrayList<>();
-		int chunkR = (int) Math.ceil(Settings.baseRange / 16.0);
-		int pcx = mc.player.blockPosition().getX() >> 4;
-		int pcz = mc.player.blockPosition().getZ() >> 4;
-		scan:
-		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
-			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
-				if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
-					continue;
-				}
-				for (BlockEntity be : chunk.getBlockEntities().values()) {
-					if (!isBaseBlock(be)) {
-						continue;
-					}
-					BlockPos pos = be.getBlockPos();
-					double dx = pos.getX() + 0.5 - feet.x;
-					double dy = pos.getY() + 0.5 - feet.y;
-					double dz = pos.getZ() + 0.5 - feet.z;
-					if (dx * dx + dy * dy + dz * dz <= rangeSq) {
-						blocks.add(new BaseBlock(pos.immutable(), isBaseStorage(be),
-								be instanceof SpawnerBlockEntity));
-						if (blocks.size() >= MAX_BASE_BLOCKS) {
-							break scan;
-						}
-					}
-				}
-			}
-		}
-		if (blocks.isEmpty()) {
-			return;
-		}
-		Map<Cell, List<Integer>> grid = new HashMap<>();
-		for (int i = 0; i < blocks.size(); i++) {
-			BlockPos pos = blocks.get(i).pos();
-			Cell cell = new Cell(Math.floorDiv(pos.getX(), 16),
-					Math.floorDiv(pos.getY(), 16), Math.floorDiv(pos.getZ(), 16));
-			grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(i);
-		}
-		int min = (int) Settings.baseMinBlocks;
-		double clusterRadiusSq = 24.0 * 24.0;
-		boolean[] visited = new boolean[blocks.size()];
-		List<BaseCluster> foundClusters = new ArrayList<>();
-		for (int i = 0; i < blocks.size(); i++) {
-			if (visited[i]) {
-				continue;
-			}
-			List<Integer> comp = new ArrayList<>();
-			ArrayDeque<Integer> queue = new ArrayDeque<>();
-			visited[i] = true;
-			queue.add(i);
-			while (!queue.isEmpty()) {
-				int cur = queue.poll();
-				comp.add(cur);
-				BlockPos curPos = blocks.get(cur).pos();
-				int gx = Math.floorDiv(curPos.getX(), 16);
-				int gy = Math.floorDiv(curPos.getY(), 16);
-				int gz = Math.floorDiv(curPos.getZ(), 16);
-				// +-2 cells covers the 24-block link radius from anywhere in a cell
-				for (int dx = -2; dx <= 2; dx++) {
-					for (int dy = -2; dy <= 2; dy++) {
-						for (int dz = -2; dz <= 2; dz++) {
-							for (int next : grid.getOrDefault(new Cell(gx + dx, gy + dy, gz + dz), List.of())) {
-								if (!visited[next] && blocks.get(next).pos().distSqr(curPos) <= clusterRadiusSq) {
-									visited[next] = true;
-									queue.add(next);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (comp.size() < min) {
-				continue;
-			}
-			AABB union = null;
-			int storage = 0;
-			int spawners = 0;
-			for (int ci : comp) {
-				BaseBlock bb = blocks.get(ci);
-				AABB one = new AABB(bb.pos());
-				union = union == null ? one : union.minmax(one);
-				if (bb.storage()) {
-					storage++;
-				}
-				if (bb.spawner()) {
-					spawners++;
-				}
-				baseBlocks.add(bb.pos());
-			}
-			if (union != null) {
-				double cx = (union.minX + union.maxX) / 2.0;
-				double cy = (union.minY + union.maxY) / 2.0;
-				double cz = (union.minZ + union.maxZ) / 2.0;
-				int dist = (int) Math.round(Math.sqrt(
-						(cx - feet.x) * (cx - feet.x)
-								+ (cy - feet.y) * (cy - feet.y)
-								+ (cz - feet.z) * (cz - feet.z)));
-				foundClusters.add(new BaseCluster(union.inflate(0.6), comp.size(), storage, spawners, dist));
-			}
-		}
-		foundClusters.sort(Comparator.comparingInt(BaseCluster::distance));
-		bases.addAll(foundClusters);
-	}
-
 	private static void line(VertexConsumer buf, PoseStack pose,
 							 double x1, double y1, double z1,
 							 double x2, double y2, double z2,
@@ -789,7 +592,7 @@ public class TerribleClientClient implements ClientModInitializer {
 		buf.addVertex(pose.last(), (float) x1, (float) y1, (float) z1).setColor(r, g, b, a);
 	}
 
-	private static void drawBox(VertexConsumer buf, PoseStack pose, AABB box, int r, int g, int b, int a, float width) {
+	static void drawBox(VertexConsumer buf, PoseStack pose, AABB box, int r, int g, int b, int a, float width) {
 		double x0 = box.minX, x1 = box.maxX;
 		double y0 = box.minY, y1 = box.maxY;
 		double z0 = box.minZ, z1 = box.maxZ;

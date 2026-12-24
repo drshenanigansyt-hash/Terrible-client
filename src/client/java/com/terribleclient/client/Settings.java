@@ -92,11 +92,18 @@ public final class Settings {
 	public static boolean baseFinder = false;
 	public static boolean baseThroughWalls = true;
 	public static double baseRange = 96.0;
-	public static double baseMinBlocks = 3.0;
+	public static double baseMinScore = 12.0;
 	public static int baseColor = 0xB45CFF;
 	public static boolean baseShowBlocks = true;
 	public static boolean baseLabels = true;
-	public static boolean baseSpawners = true;
+	public static boolean basePlayerMade = true;
+	public static boolean baseTunnels = true;
+	public static boolean baseAlerts = true;
+
+	// ---- Sign Reader ----
+	public static boolean signReader = false;
+	public static double signRange = 64.0;
+	public static boolean signAlerts = false;
 
 	// ---- Freecam ----
 	public static boolean freecam = false;
@@ -158,11 +165,17 @@ public final class Settings {
 		baseFinder = bool(p, "base.enabled", baseFinder);
 		baseThroughWalls = bool(p, "base.throughWalls", baseThroughWalls);
 		baseRange = dbl(p, "base.range", baseRange);
-		baseMinBlocks = dbl(p, "base.minBlocks", baseMinBlocks);
+		baseMinScore = dbl(p, "base.minScore", baseMinScore);
 		baseColor = integer(p, "base.color", baseColor);
 		baseShowBlocks = bool(p, "base.showBlocks", baseShowBlocks);
 		baseLabels = bool(p, "base.labels", baseLabels);
-		baseSpawners = bool(p, "base.spawners", baseSpawners);
+		basePlayerMade = bool(p, "base.playerMade", basePlayerMade);
+		baseTunnels = bool(p, "base.tunnels", baseTunnels);
+		baseAlerts = bool(p, "base.alerts", baseAlerts);
+
+		signReader = bool(p, "sign.enabled", signReader);
+		signRange = dbl(p, "sign.range", signRange);
+		signAlerts = bool(p, "sign.alerts", signAlerts);
 
 		freecam = bool(p, "freecam.enabled", freecam);
 		freecamSpeed = dbl(p, "freecam.speed", freecamSpeed);
@@ -171,7 +184,8 @@ public final class Settings {
 		playerRange = sanitizeRange(playerRange, 120.0, 16.0, 256.0);
 		containerRange = sanitizeRange(containerRange, 64.0, 8.0, 256.0);
 		baseRange = sanitizeRange(baseRange, 96.0, 32.0, 256.0);
-		baseMinBlocks = sanitizeRange(baseMinBlocks, 3.0, 2.0, 30.0);
+		baseMinScore = sanitizeRange(baseMinScore, 12.0, 4.0, 60.0);
+		signRange = sanitizeRange(signRange, 64.0, 8.0, 256.0);
 		playerColor &= 0xFFFFFF;
 		containerColor &= 0xFFFFFF;
 		baseColor &= 0xFFFFFF;
@@ -229,11 +243,17 @@ public final class Settings {
 		p.setProperty("base.enabled", Boolean.toString(baseFinder));
 		p.setProperty("base.throughWalls", Boolean.toString(baseThroughWalls));
 		p.setProperty("base.range", Double.toString(baseRange));
-		p.setProperty("base.minBlocks", Double.toString(baseMinBlocks));
+		p.setProperty("base.minScore", Double.toString(baseMinScore));
 		p.setProperty("base.color", Integer.toString(baseColor));
 		p.setProperty("base.showBlocks", Boolean.toString(baseShowBlocks));
 		p.setProperty("base.labels", Boolean.toString(baseLabels));
-		p.setProperty("base.spawners", Boolean.toString(baseSpawners));
+		p.setProperty("base.playerMade", Boolean.toString(basePlayerMade));
+		p.setProperty("base.tunnels", Boolean.toString(baseTunnels));
+		p.setProperty("base.alerts", Boolean.toString(baseAlerts));
+
+		p.setProperty("sign.enabled", Boolean.toString(signReader));
+		p.setProperty("sign.range", Double.toString(signRange));
+		p.setProperty("sign.alerts", Boolean.toString(signAlerts));
 
 		p.setProperty("freecam.enabled", Boolean.toString(freecam));
 		p.setProperty("freecam.speed", Double.toString(freecamSpeed));

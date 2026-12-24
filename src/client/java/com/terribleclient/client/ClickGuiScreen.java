@@ -35,7 +35,6 @@ public class ClickGuiScreen extends Screen {
 
 	private static final int HERO_H = 50;
 	private static final int NAV_TOP = 44;
-	private static final int NAV_H = 28;
 	private static final int PAD = 10;
 	private static final int SWITCH_W = 26;
 	private static final int SWITCH_H = 14;
@@ -46,7 +45,7 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM
+		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN
 	}
 
 	private static final class Row {
@@ -163,6 +162,7 @@ public class ClickGuiScreen extends Screen {
 	private int panelW;
 	private int panelH;
 	private int sidebarW;
+	private int navH;
 	private boolean placed;
 	private boolean draggingPanel;
 	private double grabX;
@@ -247,16 +247,20 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.showFurnaces = v),
 								Row.toggle("Brewing stands", () -> Settings.showBrewingStands,
 										v -> Settings.showBrewingStands = v))),
-				new Tab("Base Finder", "Spot clusters of base blocks", 0xFFB47CFF, Icon.RADAR,
+				new Tab("Base Finder", "Score signs of player bases", 0xFFB47CFF, Icon.RADAR,
 						Row.toggle("Enabled", () -> Settings.baseFinder, v -> Settings.baseFinder = v),
 						List.of(
 								Row.header("Detection"),
 								Row.slider("Range", () -> Settings.baseRange,
 										v -> Settings.baseRange = v, 32, 256, "m"),
-								Row.slider("Min blocks in cluster", () -> Settings.baseMinBlocks,
-										v -> Settings.baseMinBlocks = v, 2, 30, ""),
-								Row.toggle("Spawners (farms)", () -> Settings.baseSpawners,
-										v -> Settings.baseSpawners = v),
+								Row.slider("Minimum score", () -> Settings.baseMinScore,
+										v -> Settings.baseMinScore = v, 4, 60, ""),
+								Row.toggle("Player-made blocks", () -> Settings.basePlayerMade,
+										v -> Settings.basePlayerMade = v),
+								Row.toggle("Dug tunnels", () -> Settings.baseTunnels,
+										v -> Settings.baseTunnels = v),
+								Row.toggle("Alerts (chat + sound)", () -> Settings.baseAlerts,
+										v -> Settings.baseAlerts = v),
 								Row.header("Display"),
 								Row.toggle("Block boxes", () -> Settings.baseShowBlocks,
 										v -> Settings.baseShowBlocks = v),
@@ -299,7 +303,14 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.itemThroughWalls = v),
 								Row.slider("Range", () -> Settings.itemRange, v -> Settings.itemRange = v, 8, 128, "m"),
 								Row.header("Colour"),
-								Row.color("Colour", () -> Settings.itemColor, v -> Settings.itemColor = v))));
+								Row.color("Colour", () -> Settings.itemColor, v -> Settings.itemColor = v))),
+				new Tab("Sign Reader", "Read signs from far away", 0xFFFB7185, Icon.SIGN,
+						Row.toggle("Enabled", () -> Settings.signReader, v -> Settings.signReader = v),
+						List.of(
+								Row.header("Signs"),
+								Row.slider("Range", () -> Settings.signRange, v -> Settings.signRange = v, 8, 256, "m"),
+								Row.toggle("Alerts (chat + sound)", () -> Settings.signAlerts,
+										v -> Settings.signAlerts = v))));
 	}
 
 	@Override
@@ -308,6 +319,8 @@ public class ClickGuiScreen extends Screen {
 		panelW = Math.min(440, this.width - 16);
 		panelH = Math.min(300, this.height - 16);
 		sidebarW = panelW < 380 ? 108 : 116;
+		// Entries squeeze together when a small window can't fit them all
+		navH = Math.min(28, (panelH - NAV_TOP - 10) / tabs.size());
 		if (!placed) {
 			panelX = (this.width - panelW) / 2;
 			panelY = (this.height - panelH) / 2;
@@ -380,10 +393,10 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private int navAt(double mx, double my) {
-		if (!inside(mx, my, panelX + 6, panelY + NAV_TOP, sidebarW - 12, NAV_H * tabs.size())) {
+		if (!inside(mx, my, panelX + 6, panelY + NAV_TOP, sidebarW - 12, navH * tabs.size())) {
 			return -1;
 		}
-		return Math.min(tabs.size() - 1, (int) ((my - panelY - NAV_TOP) / NAV_H));
+		return Math.min(tabs.size() - 1, (int) ((my - panelY - NAV_TOP) / navH));
 	}
 
 	private Row rowAt(double mx, double my) {
@@ -496,31 +509,34 @@ public class ClickGuiScreen extends Screen {
 		text(g, "Client", panelX + 36, panelY + 26, MUTED);
 
 		// Highlight pill glides between entries
-		float pillY = panelY + NAV_TOP + navY * NAV_H;
-		Shapes.rect(g, panelX + 10, pillY + 2, sidebarW - 14, NAV_H - 4, 6, fade(Shapes.fade(accent, 0.18f)));
-		Shapes.rect(g, panelX + 10, pillY + 8, 2, NAV_H - 16, 1, fade(accent));
+		float pillY = panelY + NAV_TOP + navY * navH;
+		Shapes.rect(g, panelX + 10, pillY + 2, sidebarW - 14, navH - 4, 6, fade(Shapes.fade(accent, 0.18f)));
+		Shapes.rect(g, panelX + 10, pillY + 8, 2, navH - 16, 1, fade(accent));
 
 		for (int i = 0; i < tabs.size(); i++) {
 			Tab t = tabs.get(i);
-			int y = panelY + NAV_TOP + i * NAV_H;
+			int y = panelY + NAV_TOP + i * navH;
 			float selected = Math.max(0f, 1f - Math.abs(navY - i));
 			if (t.hover > 0 && i != active) {
-				Shapes.rect(g, panelX + 10, y + 2, sidebarW - 14, NAV_H - 4, 6,
+				Shapes.rect(g, panelX + 10, y + 2, sidebarW - 14, navH - 4, 6,
 						fade(Shapes.fade(0x12FFFFFF, t.hover)));
 			}
 			float lit = Math.max(selected, t.hover * 0.6f);
-			icon(g, t.icon, panelX + 23, y + NAV_H / 2f, Shapes.mix(MUTED, t.accent, lit));
-			text(g, t.name, panelX + 33, y + 10, Shapes.mix(MUTED, TEXT, lit));
+			icon(g, t.icon, panelX + 23, y + navH / 2f, Shapes.mix(MUTED, t.accent, lit));
+			text(g, t.name, panelX + 33, y + navH / 2 - 4, Shapes.mix(MUTED, TEXT, lit));
 			// Dot marks features that are switched on
 			if (t.master.shown > 0.01f) {
 				float dx = panelX + sidebarW - 10;
-				float dy = y + NAV_H / 2f;
+				float dy = y + navH / 2f;
 				Shapes.glow(g, dx - 1, dy - 1, 2, 2, 1, 4, fade(Shapes.fade(t.accent, 0.5f * t.master.shown)));
 				Shapes.circle(g, dx, dy, 1.75f * t.master.shown, fade(t.accent));
 			}
 		}
 
-		text(g, "Esc to close", panelX + 14, panelY + panelH - 20, Shapes.fade(MUTED, 0.75f));
+		// Small windows need the whole sidebar for the page list
+		if (NAV_TOP + navH * tabs.size() <= panelH - 24) {
+			text(g, "Esc to close", panelX + 14, panelY + panelH - 20, Shapes.fade(MUTED, 0.75f));
+		}
 	}
 
 	private void renderHero(GuiGraphics g) {
@@ -713,6 +729,11 @@ public class ClickGuiScreen extends Screen {
 			case ITEM -> {
 				Shapes.ring(g, cx, cy, 4.5f, 1, c);
 				Shapes.circle(g, cx, cy, 1.5f, c);
+			}
+			case SIGN -> {
+				Shapes.outline(g, cx - 5, cy - 4.5f, 10, 6.5f, 1.5f, 1, c);
+				Shapes.rect(g, cx - 2.5f, cy - 1.75f, 5, 1, 0, c);
+				Shapes.rect(g, cx - 0.5f, cy + 2, 1, 3, 0, c);
 			}
 		}
 	}
