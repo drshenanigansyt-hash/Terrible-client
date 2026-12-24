@@ -4,8 +4,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.shaders.UniformType;
 
-import net.fabricmc.loader.api.FabricLoader;
-
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -18,8 +16,8 @@ import com.terribleclient.client.mixin.RenderTypeAccessor;
  * No-depth-test clones of the vanilla LINES and DEBUG_FILLED_BOX render types,
  * so ESP boxes stay visible through terrain (e.g. underground players/containers
  * seen from the surface). Built by cloning the vanilla pipelines and changing
- * only the depth test. Falls back to the vanilla types on any failure, and
- * whenever Iris is loaded (Iris rewrites pipelines, making clones risky there).
+ * only the depth test. Falls back to the vanilla depth-tested types on any
+ * creation failure so a renderer quirk can never crash or black-hole ESP.
  */
 public final class ThroughWallLines {
 	private ThroughWallLines() {
@@ -47,21 +45,15 @@ public final class ThroughWallLines {
 			} else {
 				triedFilled = true;
 			}
-			if (FabricLoader.getInstance().isModLoaded("iris")) {
-				TerribleClient.LOGGER.info("Iris detected: through-wall {} disabled, using vanilla depth-tested type",
-						lines ? "lines" : "filled box");
+			try {
+				cached = createClone(
+						lines ? RenderPipelines.LINES : RenderPipelines.DEBUG_FILLED_BOX,
+						lines ? "through_wall_lines" : "through_wall_filled",
+						lines ? "terribleclient_through_wall_lines" : "terribleclient_through_wall_filled");
+			} catch (Throwable t) {
+				TerribleClient.LOGGER.warn("Could not create through-wall {} render type, falling back to vanilla type",
+						lines ? "lines" : "filled box", t);
 				cached = null;
-			} else {
-				try {
-					cached = createClone(
-							lines ? RenderPipelines.LINES : RenderPipelines.DEBUG_FILLED_BOX,
-							lines ? "through_wall_lines" : "through_wall_filled",
-							lines ? "terribleclient_through_wall_lines" : "terribleclient_through_wall_filled");
-				} catch (Throwable t) {
-					TerribleClient.LOGGER.warn("Could not create through-wall {} render type, falling back to vanilla type",
-							lines ? "lines" : "filled box", t);
-					cached = null;
-				}
 			}
 			if (lines) {
 				cachedLines = cached;
