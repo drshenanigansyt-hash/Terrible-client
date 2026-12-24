@@ -1,5 +1,7 @@
 package com.terribleclient.client;
 
+import java.util.List;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -132,6 +134,11 @@ public class DetectorClient implements ClientModInitializer {
 				}
 			}
 		});
+	}
+
+	/** Detector module toggle keys shown in the in-menu Keybind Editor. */
+	static List<KeyMapping> moduleKeys() {
+		return List.of(spawnerKey, structureKey, entityKey);
 	}
 
 	/** Brief action-bar message so a hotkey toggle is visible without opening the menu. */
