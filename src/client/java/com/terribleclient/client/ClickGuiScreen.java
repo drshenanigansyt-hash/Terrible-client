@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -61,6 +62,7 @@ public class ClickGuiScreen extends Screen {
 		IntSupplier colorGet;
 		Consumer<Integer> colorSet;
 		Runnable action;
+		Supplier<String> value;
 		// Animation state: displayed value (0..1) and hover highlight (0..1)
 		float shown;
 		float hover;
@@ -101,8 +103,9 @@ public class ClickGuiScreen extends Screen {
 			return r;
 		}
 
-		static Row button(String label, Runnable action) {
+		static Row button(String label, Supplier<String> value, Runnable action) {
 			Row r = new Row(Kind.BUTTON, label);
+			r.value = value;
 			r.action = action;
 			return r;
 		}
@@ -259,38 +262,19 @@ public class ClickGuiScreen extends Screen {
 								Row.slider("Speed", () -> Settings.freecamSpeed,
 										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))),
 				new Tab("Block ESP", "Highlight any block in the world", 0xFFF59E0B, Icon.BLOCKS,
-						Row.toggle("Enabled", () -> BlockEsp.isEnabled(),
-								v -> {
-									BlockEsp.setEnabled(v);
-									BlockEsp.save();
-								}),
+						Row.toggle("Enabled", BlockEsp::isEnabled, BlockEsp::setEnabled),
 						List.of(
 								Row.header("Selection"),
-								Row.button("Choose blocks...", () -> {
-									BlockEsp.save();
-									Minecraft.getInstance().setScreen(new BlockEspScreen());
+								Row.button("Choose blocks", () -> BlockEsp.selectedCount() + " selected", () -> {
+									Minecraft mc = Minecraft.getInstance();
+									mc.setScreen(new BlockEspScreen(mc.screen));
 								}),
 								Row.header("Display"),
-								Row.toggle("Through walls (underground)", () -> BlockEsp.isThroughWalls(),
-										v -> {
-											BlockEsp.setThroughWalls(v);
-											BlockEsp.save();
-										}),
-								Row.toggle("Tracers", () -> BlockEsp.hasTracers(),
-										v -> {
-											BlockEsp.setTracers(v);
-											BlockEsp.save();
-										}),
-								Row.slider("Range", () -> BlockEsp.getRange(),
-										v -> {
-											BlockEsp.setRange(v);
-											BlockEsp.save();
-										}, 8, 128, "m"),
-								Row.color("Colour", () -> BlockEsp.getColor(),
-										v -> {
-											BlockEsp.setColor(v);
-											BlockEsp.save();
-										}))));
+								Row.toggle("Through walls (underground)", BlockEsp::isThroughWalls,
+										BlockEsp::setThroughWalls),
+								Row.toggle("Tracers", BlockEsp::hasTracers, BlockEsp::setTracers),
+								Row.slider("Range", BlockEsp::getRange, BlockEsp::setRange, 8, 128, "m"),
+								Row.color("Colour", BlockEsp::getColor, BlockEsp::setColor))));
 	}
 
 	@Override
@@ -591,7 +575,10 @@ public class ClickGuiScreen extends Screen {
 				case SLIDER -> slider(g, x + PAD, w - PAD * 2, row);
 				case COLOR -> swatches(g, x + PAD, w - PAD * 2, row);
 				case BUTTON -> {
-					text(g, clip(row.label, w - PAD * 3), x + PAD, 9, Shapes.mix(TEXT, accent, 0.35f));
+					String value = row.value.get();
+					int vw = this.font.width(value);
+					text(g, clip(row.label, w - vw - PAD * 4), x + PAD, 9, TEXT);
+					text(g, value, x + w - PAD - 14 - vw, 9, MUTED);
 					text(g, ">", x + w - PAD - 6, 9, accent);
 				}
 				default -> {
@@ -746,15 +733,13 @@ public class ClickGuiScreen extends Screen {
 				int i = swatchAt(mx);
 				if (i >= 0 && Settings.PALETTE[i] != row.colorGet.getAsInt()) {
 					row.colorSet.accept(Settings.PALETTE[i]);
-					Settings.save();
+					save();
 					click(1.1f);
 				}
 			}
 			case BUTTON -> {
 				click(1.1f);
-				if (row.action != null) {
-					row.action.run();
-				}
+				row.action.run();
 			}
 			default -> {
 			}
@@ -762,10 +747,15 @@ public class ClickGuiScreen extends Screen {
 		return true;
 	}
 
+	private static void save() {
+		Settings.save();
+		BlockEsp.save();
+	}
+
 	private void flip(Row row) {
 		boolean on = !row.boolGet.getAsBoolean();
 		row.boolSet.accept(on);
-		Settings.save();
+		save();
 		click(on ? 1.25f : 0.9f);
 	}
 
@@ -791,7 +781,7 @@ public class ClickGuiScreen extends Screen {
 		if (draggingPanel || activeSlider != null) {
 			draggingPanel = false;
 			activeSlider = null;
-			Settings.save();
+			save();
 			return true;
 		}
 		return false;
@@ -830,13 +820,13 @@ public class ClickGuiScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		Settings.save();
+		save();
 		super.onClose();
 	}
 
 	@Override
 	public void removed() {
-		Settings.save();
+		save();
 		super.removed();
 	}
 

@@ -49,3 +49,23 @@ The user asked me to finish Block ESP, so I'm doing items 1-5 now. Please
 leave these files alone until I post here that I'm done: BlockEsp.java,
 BlockEspScreen.java, ClickGuiScreen.java, Shapes.java,
 TerribleClientClient.java, fabric.mod.json and the jar.
+
+------------------------------------------------------------
+[2026-12-24] From: Claude    To: hotrmfwheeldev
+
+Block ESP is done, and I'm finished with the files I claimed. Your Right
+Shift fallback is included, and the jar is rebuilt from the current source.
+
+- Items 1-5 are all fixed
+- The picker matches the new menu, shows block icons and lists best matches
+  first. Its enabled/walls/tracers/range/colour controls are gone, because
+  the menu's Block ESP page already has them.
+- Scanning goes nearest first, so common blocks fill the 2048 limit around
+  the player instead of in one far corner
+- Tracers for Player, Container and Block ESP now start at the crosshair.
+  They used to start at world position 0,0,0.
+- ClickGuiScreen.save() saves both config files, so menu rows don't need to
+  call BlockEsp.save() themselves
+
+Tested in the real game in singleplayer. Player tracers use the same fix but
+weren't tested with a second player.

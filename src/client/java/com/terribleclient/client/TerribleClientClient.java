@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 
+import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -129,9 +130,9 @@ public class TerribleClientClient implements ClientModInitializer {
 			}
 			Freecam.tick(client);
 			while (blockEspKey.consumeClick()) {
-				// Keybinds don't fire while a screen is open; Esc/B closes the picker
+				// Keybinds don't fire while a screen is open; Esc closes the picker
 				if (client.screen == null) {
-					client.setScreen(new BlockEspScreen());
+					client.setScreen(new BlockEspScreen(null));
 				}
 			}
 			BlockEsp.tick(client);
@@ -242,7 +243,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	}
 
 	static boolean isMenuKeyDown() {
-		return menuKey.isDown();
+		return menuKey.isDown() || rawMenuKeyWasDown;
 	}
 
 	/** Keeps the raw Right Shift poll in sync when the menu is closed with that key. */
@@ -302,11 +303,18 @@ public class TerribleClientClient implements ClientModInitializer {
 		return (255 << 16) | (230 << 8) | 80;
 	}
 
+	/** World position just in front of the camera, so tracers start at the crosshair. */
+	static Vec3 tracerStart() {
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		return camera.position().add(new Vec3(camera.forwardVector()));
+	}
+
 	private static AABB playerBox(AbstractClientPlayer player) {
 		return player.getBoundingBox().inflate(0.05, 0.0, 0.05);
 	}
 
 	private static void renderPlayerLines(Minecraft mc, VertexConsumer buf, PoseStack pose) {
+		Vec3 from = tracerStart();
 		eachPlayer(mc, (player, dist) -> {
 			int rgb = playerRgb(dist);
 			int r = (rgb >> 16) & 0xFF;
@@ -317,10 +325,10 @@ public class TerribleClientClient implements ClientModInitializer {
 				drawBox(buf, pose, box, r, g, b, 255, 3.0f);
 			}
 			if (Settings.playerTracers) {
-				// Tracer line from the camera to the player's feet
+				// Tracer line from the crosshair to the player's feet
 				double cx = (box.minX + box.maxX) / 2.0;
 				double cz = (box.minZ + box.maxZ) / 2.0;
-				line(buf, pose, 0.0, 0.0, 0.0, cx, box.minY, cz, r, g, b, 140, 1.5f);
+				line(buf, pose, from.x, from.y, from.z, cx, box.minY, cz, r, g, b, 140, 1.5f);
 			}
 		});
 	}
@@ -377,12 +385,13 @@ public class TerribleClientClient implements ClientModInitializer {
 		int r = (Settings.containerColor >> 16) & 0xFF;
 		int g = (Settings.containerColor >> 8) & 0xFF;
 		int b = Settings.containerColor & 0xFF;
+		Vec3 from = tracerStart();
 		for (BlockPos pos : containers) {
 			if (Settings.containerBox) {
 				drawBox(buf, pose, new AABB(pos).inflate(0.02), r, g, b, 255, 2.0f);
 			}
 			if (Settings.containerTracers) {
-				line(buf, pose, 0.0, 0.0, 0.0,
+				line(buf, pose, from.x, from.y, from.z,
 						pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, r, g, b, 80, 1.0f);
 			}
 		}

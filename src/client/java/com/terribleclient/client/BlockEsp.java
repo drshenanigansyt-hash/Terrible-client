@@ -24,7 +24,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -43,6 +42,10 @@ public final class BlockEsp {
 	}
 
 	public record BlockEntry(Identifier id, Block block, String displayName) {
+	}
+
+	/** A chunk section, its minimum corner and squared distance to the player. */
+	private record Section(LevelChunkSection blocks, int x, int y, int z, double distSq) {
 	}
 
 	private static final int MAX_POSITIONS = 2048;
@@ -193,8 +196,11 @@ public final class BlockEsp {
 	}
 
 	public static void setRange(double value) {
-		range = sanitizeRange(value, 48.0, 8.0, 128.0);
-		rescanSoon();
+		double next = sanitizeRange(value, 48.0, 8.0, 128.0);
+		if (next != range) {
+			range = next;
+			rescanSoon();
+		}
 	}
 
 	public static int getColor() {
@@ -246,7 +252,7 @@ public final class BlockEsp {
 		if (allBlocksCache == null) {
 			List<BlockEntry> list = new ArrayList<>();
 			BuiltInRegistries.BLOCK.stream().forEach(block -> {
-				if (block == Blocks.AIR) {
+				if (block.defaultBlockState().isAir()) {
 					return;
 				}
 				Identifier id = BuiltInRegistries.BLOCK.getKey(block);
@@ -328,51 +334,55 @@ public final class BlockEsp {
 
 	private static void scan(Minecraft mc, BlockPos center) {
 		found.clear();
-		double rangeSq = range * range;
-		Vec3 feet = mc.player.position();
 		int chunkR = (int) Math.ceil(range / 16.0);
 		int pcx = center.getX() >> 4;
 		int pcz = center.getZ() >> 4;
+		Vec3 feet = mc.player.position();
+		List<Section> sections = new ArrayList<>();
 		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
 			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
 				if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
 					continue;
 				}
-				int baseX = cx << 4;
-				int baseZ = cz << 4;
-				LevelChunkSection[] sections = chunk.getSections();
-				for (int i = 0; i < sections.length; i++) {
-					LevelChunkSection section = sections[i];
-					if (section == null || section.hasOnlyAir()) {
+				LevelChunkSection[] all = chunk.getSections();
+				for (int i = 0; i < all.length; i++) {
+					if (all[i] == null || all[i].hasOnlyAir()) {
 						continue;
 					}
-					int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
-					if (minY > center.getY() + range || minY + 15 < center.getY() - range) {
+					int x = cx << 4;
+					int y = mc.level.getSectionYFromSectionIndex(i) << 4;
+					int z = cz << 4;
+					double distSq = new AABB(x, y, z, x + 16, y + 16, z + 16).distanceToSqr(feet);
+					if (distSq <= range * range) {
+						sections.add(new Section(all[i], x, y, z, distSq));
+					}
+				}
+			}
+		}
+		// Nearest first, so common blocks fill the limit around the player
+		sections.sort(Comparator.comparingDouble(Section::distSq));
+		for (Section s : sections) {
+			if (found.size() >= MAX_POSITIONS) {
+				return;
+			}
+			if (s.blocks().maybeHas(state -> selectedBlocks.contains(state.getBlock()))) {
+				scanSection(s, feet);
+			}
+		}
+	}
+
+	private static void scanSection(Section s, Vec3 feet) {
+		for (int y = 0; y < 16; y++) {
+			for (int z = 0; z < 16; z++) {
+				for (int x = 0; x < 16; x++) {
+					if (!selectedBlocks.contains(s.blocks().getBlockState(x, y, z).getBlock())) {
 						continue;
 					}
-					if (!section.maybeHas(state -> selectedBlocks.contains(state.getBlock()))) {
-						continue;
-					}
-					for (int y = 0; y < 16; y++) {
-						for (int z = 0; z < 16; z++) {
-							for (int x = 0; x < 16; x++) {
-								BlockState state = section.getBlockState(x, y, z);
-								if (!selectedBlocks.contains(state.getBlock())) {
-									continue;
-								}
-								int wx = baseX + x;
-								int wy = minY + y;
-								int wz = baseZ + z;
-								double dx = wx + 0.5 - feet.x;
-								double dy = wy + 0.5 - feet.y;
-								double dz = wz + 0.5 - feet.z;
-								if (dx * dx + dy * dy + dz * dz <= rangeSq) {
-									found.add(new BlockPos(wx, wy, wz));
-									if (found.size() >= MAX_POSITIONS) {
-										return;
-									}
-								}
-							}
+					BlockPos pos = new BlockPos(s.x() + x, s.y() + y, s.z() + z);
+					if (Vec3.atCenterOf(pos).distanceToSqr(feet) <= range * range) {
+						found.add(pos);
+						if (found.size() >= MAX_POSITIONS) {
+							return;
 						}
 					}
 				}
@@ -389,10 +399,11 @@ public final class BlockEsp {
 		int r = (color >> 16) & 0xFF;
 		int g = (color >> 8) & 0xFF;
 		int b = color & 0xFF;
+		Vec3 from = TerribleClientClient.tracerStart();
 		for (BlockPos pos : found) {
 			drawBox(buf, pose, new AABB(pos), r, g, b, 255, 2.0f);
 			if (tracers) {
-				line(buf, pose, 0.0, 0.0, 0.0,
+				line(buf, pose, from.x, from.y, from.z,
 						pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, r, g, b, 75, 1.0f);
 			}
 		}
