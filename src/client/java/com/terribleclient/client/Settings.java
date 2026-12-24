@@ -58,6 +58,9 @@ public final class Settings {
 	public static boolean playerThroughWalls = true;
 	public static double playerRange = 120.0;
 	public static int playerColor = 0xFF3C3C;
+	public static boolean playerHealthBar = true;
+	public static boolean playerHealthColors = false;
+	public static boolean playerItems = true;
 
 	// ---- Container ESP ----
 	public static boolean containerEsp = false;
@@ -91,6 +94,9 @@ public final class Settings {
 	public static double baseRange = 96.0;
 	public static double baseMinBlocks = 3.0;
 	public static int baseColor = 0xB45CFF;
+	public static boolean baseShowBlocks = true;
+	public static boolean baseLabels = true;
+	public static boolean baseSpawners = true;
 
 	// ---- Freecam ----
 	public static boolean freecam = false;
@@ -122,6 +128,9 @@ public final class Settings {
 		playerThroughWalls = bool(p, "player.throughWalls", playerThroughWalls);
 		playerRange = dbl(p, "player.range", playerRange);
 		playerColor = integer(p, "player.color", playerColor);
+		playerHealthBar = bool(p, "player.healthBar", playerHealthBar);
+		playerHealthColors = bool(p, "player.healthColors", playerHealthColors);
+		playerItems = bool(p, "player.items", playerItems);
 
 		containerEsp = bool(p, "container.esp", containerEsp);
 		containerBox = bool(p, "container.box", containerBox);
@@ -151,6 +160,9 @@ public final class Settings {
 		baseRange = dbl(p, "base.range", baseRange);
 		baseMinBlocks = dbl(p, "base.minBlocks", baseMinBlocks);
 		baseColor = integer(p, "base.color", baseColor);
+		baseShowBlocks = bool(p, "base.showBlocks", baseShowBlocks);
+		baseLabels = bool(p, "base.labels", baseLabels);
+		baseSpawners = bool(p, "base.spawners", baseSpawners);
 
 		freecam = bool(p, "freecam.enabled", freecam);
 		freecamSpeed = dbl(p, "freecam.speed", freecamSpeed);
@@ -187,6 +199,9 @@ public final class Settings {
 		p.setProperty("player.throughWalls", Boolean.toString(playerThroughWalls));
 		p.setProperty("player.range", Double.toString(playerRange));
 		p.setProperty("player.color", Integer.toString(playerColor));
+		p.setProperty("player.healthBar", Boolean.toString(playerHealthBar));
+		p.setProperty("player.healthColors", Boolean.toString(playerHealthColors));
+		p.setProperty("player.items", Boolean.toString(playerItems));
 
 		p.setProperty("container.esp", Boolean.toString(containerEsp));
 		p.setProperty("container.box", Boolean.toString(containerBox));
@@ -216,6 +231,9 @@ public final class Settings {
 		p.setProperty("base.range", Double.toString(baseRange));
 		p.setProperty("base.minBlocks", Double.toString(baseMinBlocks));
 		p.setProperty("base.color", Integer.toString(baseColor));
+		p.setProperty("base.showBlocks", Boolean.toString(baseShowBlocks));
+		p.setProperty("base.labels", Boolean.toString(baseLabels));
+		p.setProperty("base.spawners", Boolean.toString(baseSpawners));
 
 		p.setProperty("freecam.enabled", Boolean.toString(freecam));
 		p.setProperty("freecam.speed", Double.toString(freecamSpeed));
