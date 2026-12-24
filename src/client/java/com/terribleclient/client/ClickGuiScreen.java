@@ -57,7 +57,8 @@ public class ClickGuiScreen extends Screen {
 
 	private enum Icon {
 		PLAYER("scout"), ENTITY("creature"), CHEST("vault"), RADAR("relay"), CAMERA("orbit"),
-		BLOCKS("prism"), ITEM("loot"), SIGN("signpost"), SPAWNER("cage"), STRUCTURE("temple"), SETTINGS("console");
+		BLOCKS("prism"), ITEM("loot"), SIGN("signpost"), SPAWNER("cage"), STRUCTURE("temple"), SETTINGS("console"),
+		TRAIL;
 
 		/** 3D model shown at the top of the page, or null. */
 		final Identifier model;
@@ -254,6 +255,24 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.playerDistanceColors = v),
 								Row.color("When distance colours off", () -> Settings.playerColor,
 										v -> Settings.playerColor = v))),
+				new Tab(Category.PLAYERS, "Player Trails", "Remember where players were last seen", 0xFF3C78FF,
+						Icon.TRAIL,
+						Row.toggle("Enabled", () -> PlayerTrail.enabled, PlayerTrail::setEnabled),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Through walls (underground)", () -> PlayerTrail.throughWalls,
+										v -> PlayerTrail.throughWalls = v),
+								Row.toggle("Last-seen labels", () -> PlayerTrail.labels,
+										v -> PlayerTrail.labels = v),
+								Row.header("Tracking"),
+								Row.slider("Record range", () -> PlayerTrail.range,
+										v -> PlayerTrail.range = v, 32, 512, "m"),
+								Row.slider("Trail length", () -> PlayerTrail.maxAgeSeconds,
+										v -> PlayerTrail.maxAgeSeconds = v, 10, 300, "s"),
+								Row.slider("Max points", () -> PlayerTrail.maxPoints,
+										v -> PlayerTrail.maxPoints = (int) Math.round(v), 16, 400, ""),
+								Row.header("Colour"),
+								Row.color("Colour", () -> PlayerTrail.color, v -> PlayerTrail.color = v))),
 				new Tab(Category.PLAYERS, "Freecam", "Fly the camera on its own", 0xFF4ADE9C, Icon.CAMERA,
 						Row.toggle("Enabled", () -> Settings.freecam,
 								v -> Freecam.setActive(Minecraft.getInstance(), v)),
@@ -934,6 +953,13 @@ public class ClickGuiScreen extends Screen {
 				Shapes.ring(g, cx, cy, 4.5f, 1.1f, c);
 				Shapes.circle(g, cx, cy, 1.7f, c);
 			}
+			case TRAIL -> {
+				Shapes.circle(g, cx - 4, cy + 2.5f, 1.2f, Shapes.fade(c, 0.55f));
+				Shapes.circle(g, cx, cy, 1.4f, Shapes.fade(c, 0.8f));
+				Shapes.circle(g, cx + 4, cy - 2.5f, 1.6f, c);
+				Shapes.rect(g, cx - 3, cy + 1.5f, 3, 1, 0.5f, Shapes.fade(c, 0.65f));
+				Shapes.rect(g, cx + 1, cy - 1.5f, 3, 1, 0.5f, Shapes.fade(c, 0.85f));
+			}
 		}
 	}
 
@@ -1001,6 +1027,7 @@ public class ClickGuiScreen extends Screen {
 		SpawnerEsp.save();
 		StructureEsp.save();
 		EntityEsp.save();
+		PlayerTrail.save();
 		Settings.save();
 		BlockEsp.save();
 	}

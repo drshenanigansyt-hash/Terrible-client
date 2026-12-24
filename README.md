@@ -4,8 +4,9 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 
 ## Features
 
-- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Entity ESP, Freecam, Containers, Block ESP, Item ESP, Spawners, Structures, Base Finder, Sign Reader, Settings), grouped into Players, World, Base hunting and Client, each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (modules have their own config files).
+- **Right Shift menu** — animated Click GUI with a sidebar page per feature (Player ESP, Player Trails, Entity ESP, Freecam, Containers, Block ESP, Item ESP, Spawners, Structures, Base Finder, Sign Reader, Settings), grouped into Players, World, Base hunting and Client, each with its own accent colour, smooth toggles, sliders and colour swatches. Drag it by the top edge. Settings persist in `config/terribleclient.properties` (modules have their own config files).
 - **Player ESP** — boxes, crosshair tracers, through-wall rendering, filled volume, health bars, name tags with distance/health/held item, and health-based or smooth distance colours. Range and glow are horizontal, so from the surface you still see players deep underground (all the way to bedrock) inside loaded chunks.
+- **Player Trails** — remembers where players were seen (local-only, zero packets): fading trail lines with jump breaks, last-seen marker boxes, and `Name (seen Ns ago)` labels after they leave range. 160m default record range (32–512m slider), 90s trail length, on by default, own config (`terribleclient-trail.properties`).
 - **Entity ESP** — boxes, crosshair tracers and name tags (name, distance, health) for non-player living entities (mobs, animals, armor stands, etc.); through-walls, range 16–128m, colour, own config file.
 - **Container ESP** — boxes/tracers for chests, barrels, shulkers, ender chests, dispensers/droppers/crafters, hoppers, furnaces, brewing stands.
 - **Base Finder** — scores clues to player bases (storage, player-made blocks, dug tunnels) and shows places above a minimum score, with through-wall boxes, labels, and chat and sound alerts. Its range is horizontal and it scans every Y section of loaded chunks, so bases all the way down at bedrock are found and drawn through terrain while standing on the surface. Smarter rules: a lone ender chest or only a few chests is not a base; 6+ real chests or 9+ redstone components qualify as a base; common blocks and natural structure loot (villages, dungeons, trial chambers) are discounted so they don't false-flag.
@@ -33,7 +34,7 @@ When adding features, keep this rule: **if it needs a packet, it doesn't belong 
 
 ## Controls
 
-Every module has its own hotkey that **you** assign: open **Options → Controls → Key Binds** and look under **Terrible Client** (Player ESP, Freecam, Container ESP, Base Finder, Block ESP toggle, Block ESP picker, Item ESP, Sign Reader) and **Terrible Client Detectors** (Entity ESP, Spawner Detector, Structure Detector). All module hotkeys are unbound by default — nothing is bound until you pick a button. Toggling with a hotkey shows a short action-bar ON/OFF message.
+Every module has its own hotkey that **you** assign: open **Options → Controls → Key Binds** and look under **Terrible Client** (Player ESP, Freecam, Container ESP, Base Finder, Block ESP toggle, Block ESP picker, Item ESP, Sign Reader) and **Terrible Client Detectors** (Entity ESP, Spawner Detector, Structure Detector, Player Trails). All module hotkeys are unbound by default — nothing is bound until you pick a button. Toggling with a hotkey shows a short action-bar ON/OFF message.
 
 | Key | Action |
 | --- | --- |
