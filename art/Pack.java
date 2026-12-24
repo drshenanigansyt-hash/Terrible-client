@@ -8,7 +8,12 @@ class Pack {
     public static void main(String[] args) throws Exception {
         Path dest = Path.of("src/client/resources/assets/terribleclient/textures/gui");
         Files.createDirectories(dest);
-        for (String id : new String[]{"scout", "vault", "relay", "orbit"}) {
+        var ids = java.util.List.of("scout", "vault", "relay", "orbit",
+                "creature", "prism", "loot", "cage", "temple", "signpost", "console");
+        var requested = java.util.Arrays.asList(args).subList(1, args.length);
+        if (!ids.containsAll(requested)) throw new IllegalArgumentException("Unknown model in " + requested);
+        for (String id : ids) {
+            if (!requested.isEmpty() && !requested.contains(id)) continue;
             BufferedImage atlas = new BufferedImage(768, 768, BufferedImage.TYPE_INT_ARGB);
             int margin = 96;
             for (int i = 0; i < 16; ++i) {

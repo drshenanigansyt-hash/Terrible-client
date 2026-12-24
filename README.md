@@ -55,7 +55,7 @@ Download `auto-update.bat` and `auto-update.ps1` into the same folder and double
 
 ## 3D menu models
 
-The Player ESP, Containers, Base Finder and Freecam pages show a model that turns as you move the pointer across the top of the page. Each model is a texture with 16 views, so Blender is only needed to change the art. To regenerate it with Blender 4.2 and a JDK, run this from the project root before building:
+Each of the 11 original menu pages has a model that turns as you move the pointer across the top of the page. Each model uses a texture with 16 views. Blender is only needed to change the art. To regenerate the set with Blender 4.2 and a JDK, run these commands from the project root before building.
 
 ```sh
 blender -b -t 8 --python-exit-code 1 -P art/menu.py -- build/menu

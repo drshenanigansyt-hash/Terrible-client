@@ -56,7 +56,8 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER("scout"), ENTITY, CHEST("vault"), RADAR("relay"), CAMERA("orbit"), BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE, SETTINGS;
+		PLAYER("scout"), ENTITY("creature"), CHEST("vault"), RADAR("relay"), CAMERA("orbit"),
+		BLOCKS("prism"), ITEM("loot"), SIGN("signpost"), SPAWNER("cage"), STRUCTURE("temple"), SETTINGS("console");
 
 		/** 3D model shown at the top of the page, or null. */
 		final Identifier model;
