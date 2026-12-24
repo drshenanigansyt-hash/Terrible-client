@@ -62,6 +62,28 @@ public final class StructureEsp {
 	private static List<Rule> rules;
 	private static Map<Block, Rule> blockToRule;
 	private static int scanTick;
+	private static Sweep pending;
+	private static final long SCAN_NANOS = 1_500_000L;
+	private static final int CHUNKS_PER_SLICE = 128;
+	private record Candidate(String rule, BlockPos anchor, AABB box) {}
+
+	// No level, chunk or section references survive between ticks.
+	private static final class Sweep {
+		final Map<Rule, List<BlockPos>> byRule = new HashMap<>();
+		final Map<Block, Rule> active = new HashMap<>(blockToRule);
+		final int centerX, centerZ;
+		int cursor;
+		final ArrayDeque<Candidate> checks = new ArrayDeque<>();
+		final List<Match> matches = new ArrayList<>();
+		final int radius = (int) Math.ceil(range);
+
+		Sweep(BlockPos center) {
+			centerX = center.getX() >> 4;
+			centerZ = center.getZ() >> 4;
+		}
+	}
+	private static int plannedRadius = -1;
+	private static final List<int[]> offsets = new ArrayList<>();
 	private static Object lastLevel;
 
 	// Public so the menu can bind rows directly without touching Settings.java.
@@ -208,11 +230,13 @@ public final class StructureEsp {
 		if (!value) {
 			found.clear();
 			scanTick = 0;
+			pending = null;
 		}
 	}
 
 	public static void disableForSession() {
 		enabled = false;
+		pending = null;
 		found.clear();
 	}
 
@@ -395,169 +419,192 @@ public final class StructureEsp {
 	}
 
 	public static void tick(Minecraft mc) {
-		if (!enabled) {
+		if (!enabled || mc.level == null || mc.player == null) {
+			lastLevel = null;
 			if (!found.isEmpty()) {
 				found.clear();
 			}
 			scanTick = 0;
-			return;
-		}
-		if (mc.level == null || mc.player == null) {
+			pending = null;
 			return;
 		}
 		if (mc.level != lastLevel) {
 			lastLevel = mc.level;
 			found.clear();
 			scanTick = 0;
+			pending = null;
 		}
 		ensureRules();
 		if (rules.isEmpty()) {
 			return;
 		}
-		if (scanTick++ % 40 != 0) {
-			return;
+		if (plannedRadius != (int) Math.ceil(range) || (pending != null
+				&& (Math.abs(mc.player.chunkPosition().x - pending.centerX) > pending.radius
+				|| Math.abs(mc.player.chunkPosition().z - pending.centerZ) > pending.radius))) {
+			pending = null;
+			scanTick = 0;
+			found.clear();
 		}
+		if (scanTick > 0) scanTick--;
+		if (pending == null && scanTick > 0) return;
 		scan(mc);
 	}
 
-	private static void scan(Minecraft mc) {
-		found.clear();
-		Map<Rule, List<BlockPos>> byRule = new HashMap<>();
-		Map<Block, Rule> active = new HashMap<>(blockToRule);
+	private static Sweep startSweep(Minecraft mc) {
+		Sweep work = new Sweep(mc.player.blockPosition());
+		Map<Block, Rule> active = work.active;
 		active.values().removeIf(rule -> !ruleEnabled(rule.name())
 				|| (mc.level.dimension() == Level.END && rule.name().equals("Ruined Portal")));
-		if (active.isEmpty()) return;
-		int chunkR = (int) Math.ceil(range);
-		int pcx = mc.player.blockPosition().getX() >> 4;
-		int pcz = mc.player.blockPosition().getZ() >> 4;
-		// Scan nearest chunks first so per-rule budgets favour nearby structures.
-		List<int[]> chunks = new ArrayList<>();
-		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
-			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
-				int dx = cx - pcx;
-				int dz = cz - pcz;
-				if (dx * dx + dz * dz <= chunkR * chunkR) {
-					chunks.add(new int[] {cx, cz});
+		if (plannedRadius == work.radius) return work;
+		// Only the radius changes this order. Reuse it as the player moves.
+		plannedRadius = work.radius;
+		offsets.clear();
+		for (int dx = -plannedRadius; dx <= plannedRadius; dx++) {
+			for (int dz = -plannedRadius; dz <= plannedRadius; dz++) {
+				if (dx * dx + dz * dz <= plannedRadius * plannedRadius) {
+					offsets.add(new int[] {dx, dz});
 				}
 			}
 		}
-		chunks.sort(Comparator.comparingInt((int[] c) -> {
-			int dx = c[0] - pcx;
-			int dz = c[1] - pcz;
-			return dx * dx + dz * dz;
-		}));
-		for (int[] coords : chunks) {
-			int cx = coords[0];
-			int cz = coords[1];
-			if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
+		offsets.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
+		return work;
+	}
+
+	/** Keep the last complete result visible while processing the next one.
+	 * Yield between chunks, rules and context checks, all on the client thread. */
+	private static void scan(Minecraft mc) {
+		long deadline = System.nanoTime() + SCAN_NANOS;
+		if (pending == null) {
+			pending = startSweep(mc);
+			scanTick = 40;
+		}
+		Sweep work = pending;
+		int remaining = CHUNKS_PER_SLICE;
+		do {
+			if (work.cursor < offsets.size() && !work.active.isEmpty()) {
+				scanChunk(mc, work, offsets.get(work.cursor++));
+				if (--remaining == 0) return;
+			} else if (!work.checks.isEmpty()) {
+				Candidate next = work.checks.removeFirst();
+				int radius = next.rule().equals("Village") ? 16 : 10;
+				String kind = nearby(mc.level, next.anchor(), radius).classify(next.rule());
+				if (kind != null && ruleEnabled(kind)) {
+					int distance = (int) Math.round(mc.player.position().distanceTo(next.box().getCenter()));
+					work.matches.add(new Match(kind, next.box(), distance));
+				}
+			} else if (!work.byRule.isEmpty()) {
+				Rule rule = work.byRule.keySet().iterator().next();
+				cluster(rule, work.byRule.remove(rule), work.checks);
+			} else {
+				work.matches.sort(Comparator.comparingInt(Match::distance));
+				found.clear();
+				found.addAll(work.matches.subList(0, Math.min(MAX_DISPLAYED, work.matches.size())));
+				pending = null;
+				return;
+			}
+		} while (System.nanoTime() < deadline);
+	}
+
+	private static void scanChunk(Minecraft mc, Sweep work, int[] coords) {
+		Map<Block, Rule> active = work.active;
+		int cx = work.centerX + coords[0];
+		int cz = work.centerZ + coords[1];
+		if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
+			return;
+		}
+		int baseX = cx << 4;
+		int baseZ = cz << 4;
+		LevelChunkSection[] sections = chunk.getSections();
+		for (int i = 0; i < sections.length; i++) {
+			LevelChunkSection section = sections[i];
+			if (section == null || section.hasOnlyAir()) {
 				continue;
 			}
-			int baseX = cx << 4;
-			int baseZ = cz << 4;
-			LevelChunkSection[] sections = chunk.getSections();
-			for (int i = 0; i < sections.length; i++) {
-				LevelChunkSection section = sections[i];
-				if (section == null || section.hasOnlyAir()) {
-					continue;
-				}
-				if (!section.maybeHas(state -> active.containsKey(state.getBlock()))) {
-					continue;
-				}
-				int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
-				for (int y = 0; y < 16; y++) {
-					for (int z = 0; z < 16; z++) {
-						for (int x = 0; x < 16; x++) {
-							Block block = section.getBlockState(x, y, z).getBlock();
-							Rule rule = active.get(block);
-							if (rule == null) {
-								continue;
-							}
-							List<BlockPos> list = byRule.computeIfAbsent(rule, k -> new ArrayList<>());
-							list.add(new BlockPos(baseX + x, minY + y, baseZ + z));
-							if (list.size() == MAX_PER_RULE) {
-								for (Block b : rule.blocks()) active.remove(b);
-							}
+			if (!section.maybeHas(state -> active.containsKey(state.getBlock()))) {
+				continue;
+			}
+			int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					for (int x = 0; x < 16; x++) {
+						Block block = section.getBlockState(x, y, z).getBlock();
+						Rule rule = active.get(block);
+						if (rule == null) {
+							continue;
+						}
+						List<BlockPos> list = work.byRule.computeIfAbsent(rule, k -> new ArrayList<>());
+						list.add(new BlockPos(baseX + x, minY + y, baseZ + z));
+						if (list.size() == MAX_PER_RULE) {
+							for (Block b : rule.blocks()) active.remove(b);
 						}
 					}
 				}
 			}
 		}
-		Vec3 feet = mc.player.position();
-		for (Map.Entry<Rule, List<BlockPos>> entry : byRule.entrySet()) {
-			Rule rule = entry.getKey();
-			List<BlockPos> positions = entry.getValue();
-			Map<Cell, List<Integer>> grid = new HashMap<>();
-			for (int i = 0; i < positions.size(); i++) {
-				BlockPos pos = positions.get(i);
-				Cell cell = new Cell(Math.floorDiv(pos.getX(), 16),
-						Math.floorDiv(pos.getY(), 16), Math.floorDiv(pos.getZ(), 16));
-				grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(i);
+	}
+
+	private static void cluster(Rule rule, List<BlockPos> positions, ArrayDeque<Candidate> checks) {
+		if (positions.size() < rule.minBlocks()) return;
+		Map<Cell, List<Integer>> grid = new HashMap<>();
+		for (int i = 0; i < positions.size(); i++) {
+			BlockPos pos = positions.get(i);
+			Cell cell = new Cell(Math.floorDiv(pos.getX(), 16),
+					Math.floorDiv(pos.getY(), 16), Math.floorDiv(pos.getZ(), 16));
+			grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(i);
+		}
+		boolean[] visited = new boolean[positions.size()];
+		int unvisited = positions.size();
+		for (int i = 0; i < positions.size(); i++) {
+			if (visited[i]) {
+				continue;
 			}
-			boolean[] visited = new boolean[positions.size()];
-			for (int i = 0; i < positions.size(); i++) {
-				if (visited[i]) {
-					continue;
-				}
-				List<Integer> comp = new ArrayList<>();
-				ArrayDeque<Integer> queue = new ArrayDeque<>();
-				visited[i] = true;
-				queue.add(i);
-				while (!queue.isEmpty()) {
-					int cur = queue.poll();
-					comp.add(cur);
-					BlockPos curPos = positions.get(cur);
-					int gx = Math.floorDiv(curPos.getX(), 16);
-					int gy = Math.floorDiv(curPos.getY(), 16);
-					int gz = Math.floorDiv(curPos.getZ(), 16);
-					// Cell offsets of 3 or more are at least 33 blocks apart.
-					for (int dx = -2; dx <= 2; dx++) {
-						for (int dy = -2; dy <= 2; dy++) {
-							for (int dz = -2; dz <= 2; dz++) {
-								for (int next : grid.getOrDefault(new Cell(gx + dx, gy + dy, gz + dz), List.of())) {
-									if (!visited[next]
-											&& positions.get(next).distSqr(curPos) <= CLUSTER_RADIUS_SQ) {
-										visited[next] = true;
-										queue.add(next);
-									}
+			List<Integer> comp = new ArrayList<>();
+			ArrayDeque<Integer> queue = new ArrayDeque<>();
+			visited[i] = true;
+			unvisited--;
+			queue.add(i);
+			while (!queue.isEmpty()) {
+				int cur = queue.poll();
+				comp.add(cur);
+				if (unvisited == 0) continue;
+				BlockPos curPos = positions.get(cur);
+				int gx = Math.floorDiv(curPos.getX(), 16);
+				int gy = Math.floorDiv(curPos.getY(), 16);
+				int gz = Math.floorDiv(curPos.getZ(), 16);
+				// Cell offsets of 3 or more are at least 33 blocks apart.
+				for (int dx = -2; dx <= 2; dx++) {
+					for (int dy = -2; dy <= 2; dy++) {
+						for (int dz = -2; dz <= 2; dz++) {
+							for (int next : grid.getOrDefault(new Cell(gx + dx, gy + dy, gz + dz), List.of())) {
+								if (!visited[next]
+										&& positions.get(next).distSqr(curPos) <= CLUSTER_RADIUS_SQ) {
+									visited[next] = true;
+									queue.add(next);
+									unvisited--;
 								}
 							}
 						}
 					}
 				}
-				if (comp.size() < rule.minBlocks()) {
-					continue;
-				}
-				AABB union = null;
-				for (int ci : comp) {
-					AABB one = new AABB(positions.get(ci));
-					union = union == null ? one : union.minmax(one);
-				}
-				if (union == null) {
-					continue;
-				}
-				Vec3 middle = union.getCenter();
-				BlockPos anchor = positions.get(comp.getFirst());
-				for (int index : comp) {
-					BlockPos candidate = positions.get(index);
-					if (candidate.distToCenterSqr(middle) < anchor.distToCenterSqr(middle)) anchor = candidate;
-				}
-				int radius = rule.name().equals("Village") ? 16 : 10;
-				String kind = nearby(mc.level, anchor, radius).classify(rule.name());
-				if (kind == null || !ruleEnabled(kind)) continue;
-				AABB box = union.inflate(0.5);
-				double cx = (box.minX + box.maxX) / 2.0;
-				double cy = (box.minY + box.maxY) / 2.0;
-				double cz = (box.minZ + box.maxZ) / 2.0;
-				int dist = (int) Math.round(Math.sqrt(
-						(cx - feet.x) * (cx - feet.x)
-								+ (cy - feet.y) * (cy - feet.y)
-								+ (cz - feet.z) * (cz - feet.z)));
-				found.add(new Match(kind, box, dist));
 			}
-		}
-		found.sort(Comparator.comparingInt(Match::distance));
-		if (found.size() > MAX_DISPLAYED) {
-			found.subList(MAX_DISPLAYED, found.size()).clear();
+			if (comp.size() < rule.minBlocks()) {
+				continue;
+			}
+			AABB union = null;
+			for (int ci : comp) {
+				AABB one = new AABB(positions.get(ci));
+				union = union == null ? one : union.minmax(one);
+			}
+			if (union == null) {
+				continue;
+			}
+			Vec3 middle = union.getCenter();
+			BlockPos anchor = positions.get(comp.getFirst());
+			for (int index : comp) {
+				BlockPos candidate = positions.get(index);
+				if (candidate.distToCenterSqr(middle) < anchor.distToCenterSqr(middle)) anchor = candidate;
+			}
+			checks.add(new Candidate(rule.name(), anchor, union.inflate(0.5)));
 		}
 	}
 
