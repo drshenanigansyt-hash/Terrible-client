@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -97,9 +98,8 @@ public class TerribleClientClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (menuKey.consumeClick()) {
-				if (client.screen instanceof ClickGuiScreen) {
-					client.setScreen(null);
-				} else if (client.screen == null) {
+				// Closing is handled by ClickGuiScreen: keybinds don't fire while a screen is open
+				if (client.screen == null) {
 					client.setScreen(new ClickGuiScreen());
 				}
 			}
@@ -158,6 +158,9 @@ public class TerribleClientClient implements ClientModInitializer {
 				return;
 			}
 			PoseStack pose = context.matrices();
+			if (pose == null) {
+				return; // Fabric has no matrices yet on the first frame after launch
+			}
 			MultiBufferSource source = context.consumers();
 
 			Vec3 cam = mc.gameRenderer.getMainCamera().position();
@@ -201,6 +204,14 @@ public class TerribleClientClient implements ClientModInitializer {
 				pose.popPose();
 			}
 		});
+	}
+
+	static boolean isMenuKey(KeyEvent event) {
+		return menuKey.matches(event);
+	}
+
+	static boolean isMenuKeyDown() {
+		return menuKey.isDown();
 	}
 
 	private static void safeUpdate(String what, Runnable scan, Runnable onError) {

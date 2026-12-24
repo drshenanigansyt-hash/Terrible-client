@@ -2,215 +2,269 @@ package com.terribleclient.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
-import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
 import org.lwjgl.glfw.GLFW;
+
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 /** Right Shift menu: toggles, sliders and colour pickers for every feature. */
 public class ClickGuiScreen extends Screen {
-	private static final int ACCENT = 0xFF3FA9F5;
-	private static final int PANEL_BG = 0xFF14161C;
-	private static final int TITLE_BG = 0xFF1E222E;
-	private static final int ROW_HOVER = 0xFF232936;
-	private static final int TEXT = 0xFFFFFFFF;
-	private static final int MUTED = 0xFF9AA3B2;
-	private static final int ON = 0xFF46E646;
-	private static final int OFF = 0xFFFF5050;
+	private static final int PANEL_TOP = 0xFF1A1D27;
+	private static final int PANEL_BOTTOM = 0xFF12141B;
+	private static final int SIDEBAR = 0x40000000;
+	private static final int CARD = 0xFF20242F;
+	private static final int LINE = 0x14FFFFFF;
+	private static final int TRACK = 0xFF363C4C;
+	private static final int TEXT = 0xFFF2F4F8;
+	private static final int MUTED = 0xFF98A1B3;
+
+	private static final int HERO_H = 50;
+	private static final int NAV_TOP = 44;
+	private static final int NAV_H = 28;
+	private static final int PAD = 10;
+	private static final int SWITCH_W = 26;
+	private static final int SWITCH_H = 14;
+	private static final int SWATCH_STEP = 17;
 
 	private enum Kind {
 		HEADER, TOGGLE, SLIDER, COLOR
 	}
 
+	private enum Icon {
+		PLAYER, CHEST, RADAR, CAMERA
+	}
+
 	private static final class Row {
 		final Kind kind;
 		final String label;
-		String section = "Player ESP";
-		final BooleanSupplier boolGet;
-		final Consumer<Boolean> boolSet;
-		final DoubleSupplier numGet;
-		final DoubleConsumer numSet;
-		final double min;
-		final double max;
-		final String suffix;
-		final IntSupplier colorGet;
-		final Consumer<Integer> colorSet;
+		BooleanSupplier boolGet;
+		Consumer<Boolean> boolSet;
+		DoubleSupplier numGet;
+		DoubleConsumer numSet;
+		double min;
+		double max;
+		String suffix = "";
+		IntSupplier colorGet;
+		Consumer<Integer> colorSet;
+		// Animation state: displayed value (0..1) and hover highlight (0..1)
+		float shown;
+		float hover;
 
-		private Row(Kind kind, String label,
-					BooleanSupplier boolGet, Consumer<Boolean> boolSet,
-					DoubleSupplier numGet, DoubleConsumer numSet, double min, double max, String suffix,
-					IntSupplier colorGet, Consumer<Integer> colorSet) {
+		private Row(Kind kind, String label) {
 			this.kind = kind;
 			this.label = label;
-			this.boolGet = boolGet;
-			this.boolSet = boolSet;
-			this.numGet = numGet;
-			this.numSet = numSet;
-			this.min = min;
-			this.max = max;
-			this.suffix = suffix;
-			this.colorGet = colorGet;
-			this.colorSet = colorSet;
 		}
 
 		static Row header(String label) {
-			return new Row(Kind.HEADER, label, null, null, null, null, 0, 0, "", null, null);
+			return new Row(Kind.HEADER, label);
 		}
 
 		static Row toggle(String label, BooleanSupplier get, Consumer<Boolean> set) {
-			return new Row(Kind.TOGGLE, label, get, set, null, null, 0, 0, "", null, null);
+			Row r = new Row(Kind.TOGGLE, label);
+			r.boolGet = get;
+			r.boolSet = set;
+			r.shown = r.target();
+			return r;
 		}
 
 		static Row slider(String label, DoubleSupplier get, DoubleConsumer set,
 						  double min, double max, String suffix) {
-			return new Row(Kind.SLIDER, label, null, null, get, set, min, max, suffix, null, null);
+			Row r = new Row(Kind.SLIDER, label);
+			r.numGet = get;
+			r.numSet = set;
+			r.min = min;
+			r.max = max;
+			r.suffix = suffix;
+			r.shown = r.target();
+			return r;
 		}
 
 		static Row color(String label, IntSupplier get, Consumer<Integer> set) {
-			return new Row(Kind.COLOR, label, null, null, null, null, 0, 0, "", get, set);
+			Row r = new Row(Kind.COLOR, label);
+			r.colorGet = get;
+			r.colorSet = set;
+			return r;
+		}
+
+		float target() {
+			return switch (kind) {
+				case TOGGLE -> boolGet.getAsBoolean() ? 1f : 0f;
+				case SLIDER -> (float) Math.max(0, Math.min(1, (numGet.getAsDouble() - min) / (max - min)));
+				default -> 0f;
+			};
 		}
 
 		int height() {
 			return switch (kind) {
 				case HEADER -> 20;
-				case SLIDER -> 24;
-				default -> 18;
+				case TOGGLE -> 23;
+				case SLIDER -> 32;
+				case COLOR -> 38;
 			};
 		}
 	}
 
+	/** One sidebar page: a master switch plus its option rows. */
+	private static final class Tab {
+		final String name;
+		final String description;
+		final int accent;
+		final Icon icon;
+		final Row master;
+		final List<Row> rows;
+		float hover;
+
+		Tab(String name, String description, int accent, Icon icon, Row master, List<Row> rows) {
+			this.name = name;
+			this.description = description;
+			this.accent = accent;
+			this.icon = icon;
+			this.master = master;
+			this.rows = rows;
+		}
+	}
+
+	/** A row and its top edge, relative to the unscrolled content area. */
 	private record Placed(Row row, int y) {
 	}
 
-	private static final String[] TABS = {"Player ESP", "Containers", "Base Finder", "Freecam"};
-	private String activeTab = "Player ESP";
+	private static int lastTab;
 
-	private final List<Row> rows = buildRows();
-
-	private List<Row> visibleRows() {
-		List<Row> out = new ArrayList<>();
-		for (Row row : rows) {
-			if (row.section.equals(activeTab)) {
-				out.add(row);
-			}
-		}
-		return out;
-	}
+	private final List<Tab> tabs = buildTabs();
+	private int active = Math.min(lastTab, tabs.size() - 1);
 
 	private int panelX;
 	private int panelY;
 	private int panelW;
 	private int panelH;
+	private int sidebarW;
 	private boolean placed;
-	private int scrollOffset;
 	private boolean draggingPanel;
+	private double grabX;
+	private double grabY;
 	private Row activeSlider;
+	// True until the key press that opened the menu is released, so key repeat can't close it
+	private boolean menuKeyHeld = TerribleClientClient.isMenuKeyDown();
+
+	// Animation state
+	private long lastFrame;
+	private float open;
+	private float page;
+	private float navY = active;
+	private float scroll;
+	private int scrollTarget;
+	private int accent = tabs.get(active).accent;
+	/** Opacity applied to everything drawn through the helpers below. */
+	private float alpha = 1f;
 
 	public ClickGuiScreen() {
 		super(Component.literal("TerribleClient Menu"));
 	}
 
-	private static List<Row> buildRows() {
-		List<Row> r = new ArrayList<>();
-		r.add(Row.header("Player ESP"));
-		r.add(Row.toggle("Enabled", () -> Settings.playerEsp, v -> Settings.playerEsp = v));
-		r.add(Row.toggle("Boxes", () -> Settings.playerBox, v -> Settings.playerBox = v));
-		r.add(Row.toggle("Filled box", () -> Settings.playerFill, v -> Settings.playerFill = v));
-		r.add(Row.toggle("Tracers", () -> Settings.playerTracers, v -> Settings.playerTracers = v));
-		r.add(Row.toggle("Glow (through walls)", () -> Settings.playerGlow, v -> Settings.playerGlow = v));
-		r.add(Row.toggle("Name tags", () -> Settings.playerNames, v -> Settings.playerNames = v));
-		r.add(Row.toggle("Distance colours", () -> Settings.playerDistanceColors,
-				v -> Settings.playerDistanceColors = v));
-		r.add(Row.toggle("Through walls (underground)", () -> Settings.playerThroughWalls,
-				v -> Settings.playerThroughWalls = v));
-		r.add(Row.slider("Range", () -> Settings.playerRange, v -> Settings.playerRange = v,
-				16, 256, "m"));
-		r.add(Row.color("Colour (when distance colours off)",
-				() -> Settings.playerColor, v -> Settings.playerColor = v));
-
-		r.add(Row.header("Container ESP"));
-		r.add(Row.toggle("Enabled", () -> Settings.containerEsp, v -> Settings.containerEsp = v));
-		r.add(Row.toggle("Boxes", () -> Settings.containerBox, v -> Settings.containerBox = v));
-		r.add(Row.toggle("Tracers", () -> Settings.containerTracers,
-				v -> Settings.containerTracers = v));
-		r.add(Row.toggle("Through walls (underground)", () -> Settings.containerThroughWalls,
-				v -> Settings.containerThroughWalls = v));
-		r.add(Row.slider("Range", () -> Settings.containerRange, v -> Settings.containerRange = v,
-				8, 256, "m"));
-		r.add(Row.color("Colour", () -> Settings.containerColor, v -> Settings.containerColor = v));
-		r.add(Row.header("Container types"));
-		r.add(Row.toggle("Chests (incl. trapped)", () -> Settings.showChests,
-				v -> Settings.showChests = v));
-		r.add(Row.toggle("Barrels", () -> Settings.showBarrels, v -> Settings.showBarrels = v));
-		r.add(Row.toggle("Shulker boxes", () -> Settings.showShulkers,
-				v -> Settings.showShulkers = v));
-		r.add(Row.toggle("Ender chests", () -> Settings.showEnderChests,
-				v -> Settings.showEnderChests = v));
-		r.add(Row.toggle("Dispensers / droppers / crafters", () -> Settings.showDispensers,
-				v -> Settings.showDispensers = v));
-		r.add(Row.toggle("Hoppers", () -> Settings.showHoppers, v -> Settings.showHoppers = v));
-		r.add(Row.toggle("Furnaces (incl. blast / smoker)", () -> Settings.showFurnaces,
-				v -> Settings.showFurnaces = v));
-		r.add(Row.toggle("Brewing stands", () -> Settings.showBrewingStands,
-				v -> Settings.showBrewingStands = v));
-
-		r.add(Row.header("Base Finder"));
-		r.add(Row.toggle("Enabled", () -> Settings.baseFinder, v -> Settings.baseFinder = v));
-		r.add(Row.toggle("Through walls (underground)", () -> Settings.baseThroughWalls,
-				v -> Settings.baseThroughWalls = v));
-		r.add(Row.slider("Range", () -> Settings.baseRange, v -> Settings.baseRange = v,
-				32, 256, "m"));
-		r.add(Row.slider("Min blocks in cluster", () -> Settings.baseMinBlocks,
-				v -> Settings.baseMinBlocks = v, 2, 30, ""));
-		r.add(Row.color("Colour", () -> Settings.baseColor, v -> Settings.baseColor = v));
-
-		r.add(Row.header("Freecam"));
-		r.add(Row.toggle("Enabled (F8)", () -> Settings.freecam,
-				v -> Freecam.setActive(Minecraft.getInstance(), v)));
-		r.add(Row.slider("Speed", () -> Settings.freecamSpeed, v -> Settings.freecamSpeed = v,
-				5, 120, "m/s"));
-
-		// Assign rows to tabs based on their section header
-		String section = "Player ESP";
-		for (Row row : r) {
-			if (row.kind == Kind.HEADER) {
-				switch (row.label) {
-					case "Player ESP" -> section = "Player ESP";
-					case "Container ESP", "Container types" -> section = "Containers";
-					case "Base Finder" -> section = "Base Finder";
-					case "Freecam" -> section = "Freecam";
-					default -> {
-					}
-				}
-			}
-			row.section = section;
-		}
-		return r;
+	private static List<Tab> buildTabs() {
+		return List.of(
+				new Tab("Player ESP", "See players through walls", 0xFFFF6B6B, Icon.PLAYER,
+						Row.toggle("Enabled", () -> Settings.playerEsp, v -> Settings.playerEsp = v),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> Settings.playerBox, v -> Settings.playerBox = v),
+								Row.toggle("Filled box", () -> Settings.playerFill, v -> Settings.playerFill = v),
+								Row.toggle("Tracers", () -> Settings.playerTracers,
+										v -> Settings.playerTracers = v),
+								Row.toggle("Name tags", () -> Settings.playerNames,
+										v -> Settings.playerNames = v),
+								Row.header("Visibility"),
+								Row.toggle("Glow (through walls)", () -> Settings.playerGlow,
+										v -> Settings.playerGlow = v),
+								Row.toggle("Through walls (underground)", () -> Settings.playerThroughWalls,
+										v -> Settings.playerThroughWalls = v),
+								Row.slider("Range", () -> Settings.playerRange,
+										v -> Settings.playerRange = v, 16, 256, "m"),
+								Row.header("Colour"),
+								Row.toggle("Distance colours", () -> Settings.playerDistanceColors,
+										v -> Settings.playerDistanceColors = v),
+								Row.color("When distance colours off", () -> Settings.playerColor,
+										v -> Settings.playerColor = v))),
+				new Tab("Containers", "Highlight nearby storage", 0xFF38BDF8, Icon.CHEST,
+						Row.toggle("Enabled", () -> Settings.containerEsp, v -> Settings.containerEsp = v),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> Settings.containerBox,
+										v -> Settings.containerBox = v),
+								Row.toggle("Tracers", () -> Settings.containerTracers,
+										v -> Settings.containerTracers = v),
+								Row.toggle("Through walls (underground)", () -> Settings.containerThroughWalls,
+										v -> Settings.containerThroughWalls = v),
+								Row.slider("Range", () -> Settings.containerRange,
+										v -> Settings.containerRange = v, 8, 256, "m"),
+								Row.color("Colour", () -> Settings.containerColor,
+										v -> Settings.containerColor = v),
+								Row.header("Container types"),
+								Row.toggle("Chests (incl. trapped)", () -> Settings.showChests,
+										v -> Settings.showChests = v),
+								Row.toggle("Barrels", () -> Settings.showBarrels,
+										v -> Settings.showBarrels = v),
+								Row.toggle("Shulker boxes", () -> Settings.showShulkers,
+										v -> Settings.showShulkers = v),
+								Row.toggle("Ender chests", () -> Settings.showEnderChests,
+										v -> Settings.showEnderChests = v),
+								Row.toggle("Dispensers / droppers / crafters", () -> Settings.showDispensers,
+										v -> Settings.showDispensers = v),
+								Row.toggle("Hoppers", () -> Settings.showHoppers,
+										v -> Settings.showHoppers = v),
+								Row.toggle("Furnaces (incl. blast / smoker)", () -> Settings.showFurnaces,
+										v -> Settings.showFurnaces = v),
+								Row.toggle("Brewing stands", () -> Settings.showBrewingStands,
+										v -> Settings.showBrewingStands = v))),
+				new Tab("Base Finder", "Spot clusters of base blocks", 0xFFB47CFF, Icon.RADAR,
+						Row.toggle("Enabled", () -> Settings.baseFinder, v -> Settings.baseFinder = v),
+						List.of(
+								Row.header("Detection"),
+								Row.slider("Range", () -> Settings.baseRange,
+										v -> Settings.baseRange = v, 32, 256, "m"),
+								Row.slider("Min blocks in cluster", () -> Settings.baseMinBlocks,
+										v -> Settings.baseMinBlocks = v, 2, 30, ""),
+								Row.header("Display"),
+								Row.toggle("Through walls (underground)", () -> Settings.baseThroughWalls,
+										v -> Settings.baseThroughWalls = v),
+								Row.color("Colour", () -> Settings.baseColor,
+										v -> Settings.baseColor = v))),
+				new Tab("Freecam", "Fly the camera on its own", 0xFF4ADE9C, Icon.CAMERA,
+						Row.toggle("Enabled", () -> Settings.freecam,
+								v -> Freecam.setActive(Minecraft.getInstance(), v)),
+						List.of(
+								Row.header("Movement"),
+								Row.slider("Speed", () -> Settings.freecamSpeed,
+										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))));
 	}
 
 	@Override
 	protected void init() {
 		super.init();
-		panelW = Math.min(420, this.width - 16);
-		panelH = Math.min(330, this.height - 16);
+		panelW = Math.min(440, this.width - 16);
+		panelH = Math.min(300, this.height - 16);
+		sidebarW = panelW < 380 ? 108 : 116;
 		if (!placed) {
 			panelX = (this.width - panelW) / 2;
 			panelY = (this.height - panelH) / 2;
 			placed = true;
 		}
-		panelX = clamp(panelX, 4, Math.max(4, this.width - panelW - 4));
-		panelY = clamp(panelY, 4, Math.max(4, this.height - panelH - 4));
-		scrollOffset = clamp(scrollOffset, 0, maxScroll());
+		movePanel(panelX, panelY);
+		scrollTarget = clamp(scrollTarget, 0, maxScroll());
 	}
 
 	@Override
@@ -218,22 +272,37 @@ public class ClickGuiScreen extends Screen {
 		return false;
 	}
 
-	private int contentTop() {
-		return panelY + 46;
+	// ---- Layout ----
+
+	private Tab tab() {
+		return tabs.get(active);
 	}
 
-	private List<Row> visible() {
-		return visibleRows();
+	private void movePanel(int x, int y) {
+		panelX = clamp(x, 4, Math.max(4, this.width - panelW - 4));
+		panelY = clamp(y, 4, Math.max(4, this.height - panelH - 4));
+	}
+
+	private int contentX() {
+		return panelX + sidebarW + PAD;
+	}
+
+	private int contentW() {
+		return panelW - sidebarW - PAD * 2;
+	}
+
+	private int contentTop() {
+		return panelY + HERO_H;
 	}
 
 	private int contentBottom() {
-		return panelY + panelH - 18;
+		return panelY + panelH - 1;
 	}
 
 	private int contentHeight() {
-		int h = 0;
-		for (Row row : visible()) {
-			h += row.height() + 2;
+		int h = PAD;
+		for (Row row : tab().rows) {
+			h += row.height();
 		}
 		return h;
 	}
@@ -243,195 +312,415 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private List<Placed> layout() {
-		List<Row> vis = visible();
-		List<Placed> out = new ArrayList<>(vis.size());
-		int y = contentTop() - scrollOffset;
-		for (Row row : vis) {
+		List<Placed> out = new ArrayList<>(tab().rows.size());
+		int y = 0;
+		for (Row row : tab().rows) {
 			out.add(new Placed(row, y));
-			y += row.height() + 2;
+			y += row.height();
 		}
 		return out;
 	}
 
-	private int sliderTrackX() {
-		return panelX + 12;
+	private int heroSwitchX() {
+		return contentX() + contentW() - SWITCH_W - 4;
 	}
 
-	private int sliderTrackW() {
-		return panelW - 70;
+	private boolean overHeroSwitch(double mx, double my) {
+		return inside(mx, my, heroSwitchX() - 6, panelY + 12, SWITCH_W + 12, 26);
+	}
+
+	private int navAt(double mx, double my) {
+		if (!inside(mx, my, panelX + 6, panelY + NAV_TOP, sidebarW - 12, NAV_H * tabs.size())) {
+			return -1;
+		}
+		return Math.min(tabs.size() - 1, (int) ((my - panelY - NAV_TOP) / NAV_H));
+	}
+
+	private Row rowAt(double mx, double my) {
+		if (!inside(mx, my, contentX(), contentTop(), contentW(), contentBottom() - contentTop())) {
+			return null;
+		}
+		double y = my - contentTop() + scroll;
+		for (Placed p : layout()) {
+			if (y >= p.y() && y < p.y() + p.row().height()) {
+				return p.row().kind == Kind.HEADER ? null : p.row();
+			}
+		}
+		return null;
+	}
+
+	/** Palette index under the given x position in a colour row, or -1. */
+	private int swatchAt(double mx) {
+		int i = (int) Math.floor((mx - contentX() - PAD + 2) / SWATCH_STEP);
+		return i >= 0 && i < Settings.PALETTE.length ? i : -1;
 	}
 
 	private void applySlider(Row row, double mouseX) {
-		double t = (mouseX - sliderTrackX()) / (double) sliderTrackW();
+		double t = (mouseX - contentX() - PAD) / (contentW() - PAD * 2.0);
 		t = Math.max(0.0, Math.min(1.0, t));
-		double v = row.min + t * (row.max - row.min);
 		// No save here: mouseReleased/removed() persist once per drag, not per event
-		row.numSet.accept(Math.round(v));
+		row.numSet.accept(Math.round(row.min + t * (row.max - row.min)));
+	}
+
+	// ---- Rendering ----
+
+	@Override
+	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+		renderBlurredBackground(g);
+		g.fillGradient(0, 0, this.width, this.height, 0x70080A10, 0xA0080A10);
 	}
 
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-		g.fill(0, 0, this.width, this.height, 0xB0000000);
+		animate(mouseX, mouseY);
 
-		// Panel + border + title bar
-		g.fill(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, ACCENT);
-		g.fill(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
-		g.fill(panelX, panelY, panelX + panelW, panelY + 22, TITLE_BG);
-		g.drawCenteredString(this.font, "Terrible Client", panelX + panelW / 2, panelY + 7, TEXT);
+		float ease = easeOut(open);
+		alpha = ease;
+		float scale = 0.94f + 0.06f * ease;
+		float cx = panelX + panelW / 2f;
+		float cy = panelY + panelH / 2f;
+		g.pose().pushMatrix();
+		g.pose().translate(cx, cy + 6 * (1 - ease));
+		g.pose().scale(scale, scale);
+		g.pose().translate(-cx, -cy);
 
-		// Tabs
-		int tabY = panelY + 22;
-		int tabW = panelW / TABS.length;
-		for (int i = 0; i < TABS.length; i++) {
-			int tx = panelX + i * tabW;
-			int tw = i == TABS.length - 1 ? panelX + panelW - tx : tabW;
-			boolean selected = TABS[i].equals(activeTab);
-			boolean hover = mouseX >= tx && mouseX < tx + tw && mouseY >= tabY && mouseY < tabY + 22;
-			g.fill(tx, tabY, tx + tw, tabY + 22, selected ? 0xFF2A4A6B : hover ? ROW_HOVER : PANEL_BG);
-			if (selected) {
-				g.fill(tx, tabY + 20, tx + tw, tabY + 22, ACCENT);
-			}
-			g.drawCenteredString(this.font, TABS[i], tx + tw / 2, tabY + 7, selected ? TEXT : MUTED);
+		Shapes.glow(g, panelX, panelY + 4, panelW, panelH, 12, 26, fade(0x80000000));
+		Shapes.glow(g, panelX, panelY, panelW, panelH, 12, 12, fade(Shapes.fade(accent, 0.16f)));
+		Shapes.gradient(g, panelX, panelY, panelW, panelH, 12, fade(PANEL_TOP), fade(PANEL_BOTTOM), false);
+		renderSidebar(g);
+		renderHero(g);
+		renderRows(g);
+		Shapes.outline(g, panelX, panelY, panelW, panelH, 12, 0.75f, fade(0x24FFFFFF));
+
+		g.pose().popMatrix();
+		alpha = 1f;
+
+		if (navAt(mouseX, mouseY) >= 0 || overHeroSwitch(mouseX, mouseY)
+				|| rowAt(mouseX, mouseY) != null) {
+			g.requestCursor(CursorTypes.POINTING_HAND);
 		}
-		g.fill(panelX, tabY + 22, panelX + panelW, tabY + 24, 0xFF2A3040);
-
-		int cTop = contentTop();
-		int cBottom = contentBottom();
-		g.enableScissor(panelX + 4, cTop, panelX + panelW - 4, cBottom);
-		for (Placed p : layout()) {
-			Row row = p.row();
-			int y = p.y();
-			if (y + row.height() < cTop || y > cBottom) {
-				continue;
-			}
-			int x = panelX + 10;
-			int w = panelW - 20;
-			boolean hover = mouseX >= panelX + 4 && mouseX <= panelX + panelW - 4
-					&& mouseY >= y && mouseY < y + row.height()
-					&& mouseY >= cTop && mouseY < cBottom;
-			if (hover && row.kind != Kind.HEADER) {
-				g.fill(panelX + 4, y, panelX + panelW - 4, y + row.height(), ROW_HOVER);
-			}
-			switch (row.kind) {
-				case HEADER -> g.drawString(this.font, row.label, x, y + 6, ACCENT, false);
-				case TOGGLE -> {
-					g.drawString(this.font, row.label, x, y + 5, TEXT, false);
-					boolean on = row.boolGet.getAsBoolean();
-					String state = on ? "ON" : "OFF";
-					// Switch-style pill on the right, state text left of it
-					int pillW = 26;
-					int pillH = 12;
-					int px = panelX + panelW - 10 - pillW;
-					int py = y + (row.height() - pillH) / 2;
-					g.fill(px, py, px + pillW, py + pillH, on ? ON : 0xFF3A4256);
-					int knob = 8;
-					int kx = on ? px + pillW - knob - 2 : px + 2;
-					g.fill(kx, py + 2, kx + knob, py + pillH - 2, TEXT);
-					g.drawString(this.font, state, px - this.font.width(state) - 6, y + 5,
-							on ? ON : OFF, false);
-				}
-				case SLIDER -> {
-					double val = row.numGet.getAsDouble();
-					g.drawString(this.font, row.label, x, y + 1, TEXT, false);
-					String valText = (int) val + row.suffix;
-					int vw = this.font.width(valText);
-					g.drawString(this.font, valText, panelX + panelW - 10 - vw, y + 1, TEXT, false);
-					int tx = sliderTrackX();
-					int tw = sliderTrackW();
-					int ty = y + 15;
-					g.fill(tx, ty, tx + tw, ty + 4, 0xFF333A4A);
-					double t = (val - row.min) / (row.max - row.min);
-					int fillW = (int) (tw * Math.max(0.0, Math.min(1.0, t)));
-					g.fill(tx, ty, tx + fillW, ty + 4, ACCENT);
-					g.fill(tx + fillW - 2, ty - 2, tx + fillW + 3, ty + 6, TEXT);
-				}
-				case COLOR -> {
-					int rgb = row.colorGet.getAsInt();
-					g.drawString(this.font, row.label, x, y + 5, TEXT, false);
-					String name = Settings.paletteName(rgb);
-					int nw = this.font.width(name);
-					int sw = 26;
-					int sx = panelX + panelW - 10 - sw;
-					g.drawString(this.font, name, sx - nw - 6, y + 5, MUTED, false);
-					g.fill(sx, y + 3, sx + sw, y + row.height() - 3, 0xFFFFFFFF);
-					g.fill(sx + 1, y + 4, sx + sw - 1, y + row.height() - 4, 0xFF000000 | rgb);
-				}
-			}
-		}
-		g.disableScissor();
-
-		// Scrollbar
-		if (maxScroll() > 0) {
-			int viewH = cBottom - cTop;
-			int thumbH = Math.max(16, (int) ((double) viewH * viewH / contentHeight()));
-			int thumbY = cTop + (int) ((double) scrollOffset / maxScroll() * (viewH - thumbH));
-			g.fill(panelX + panelW - 6, cTop, panelX + panelW - 2, cBottom, 0xFF2A3040);
-			g.fill(panelX + panelW - 6, thumbY, panelX + panelW - 2, thumbY + thumbH, ACCENT);
-		}
-
-		g.drawCenteredString(this.font, "Right Shift / Esc to close  -  scroll to browse  -  drag title bar",
-				panelX + panelW / 2, panelY + panelH - 12, MUTED);
-
 		super.render(g, mouseX, mouseY, partialTick);
 	}
 
-	@Override
-	public boolean mouseClicked(MouseButtonEvent e, boolean dblClick) {
-		double mx = e.x();
-		double my = e.y();
-		if (e.button() == 0 && mx >= panelX && mx <= panelX + panelW
-				&& my >= panelY && my < panelY + 22) {
-			draggingPanel = true;
-			return true;
+	/** Advances every animation by the real time since the last frame. */
+	private void animate(int mouseX, int mouseY) {
+		long now = System.nanoTime();
+		float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1e9f);
+		lastFrame = now;
+
+		open = Math.min(1f, open + dt / 0.22f);
+		page = Math.min(1f, page + dt / 0.35f);
+		navY = approach(navY, active, dt, 18f);
+		scroll = approach(scroll, scrollTarget, dt, 20f);
+		accent = Shapes.mix(accent, tab().accent, 1f - (float) Math.exp(-12f * dt));
+		if (page >= 1f && navY == active) {
+			accent = tab().accent;
 		}
-		// Tab clicks
-		if (mx >= panelX && mx <= panelX + panelW && my >= panelY + 22 && my < panelY + 44) {
-			int tabW = Math.max(1, panelW / TABS.length);
-			int idx = Math.min(TABS.length - 1, Math.max(0, (int) ((mx - panelX) / tabW)));
-			if (!TABS[idx].equals(activeTab)) {
-				activeTab = TABS[idx];
-				scrollOffset = 0;
+
+		int hoveredTab = navAt(mouseX, mouseY);
+		for (int i = 0; i < tabs.size(); i++) {
+			Tab t = tabs.get(i);
+			t.hover = approach(t.hover, i == hoveredTab ? 1f : 0f, dt, 16f);
+			t.master.shown = approach(t.master.shown, t.master.target(), dt, 16f);
+		}
+		Row hovered = activeSlider != null ? activeSlider : rowAt(mouseX, mouseY);
+		for (Row row : tab().rows) {
+			row.hover = approach(row.hover, row == hovered ? 1f : 0f, dt, 16f);
+			row.shown = approach(row.shown, row.target(), dt, row == activeSlider ? 40f : 16f);
+		}
+		Row master = tab().master;
+		master.hover = approach(master.hover, overHeroSwitch(mouseX, mouseY) ? 1f : 0f, dt, 16f);
+	}
+
+	private void renderSidebar(GuiGraphics g) {
+		Shapes.rect(g, panelX + 6, panelY + 6, sidebarW - 6, panelH - 12, 8, fade(SIDEBAR));
+
+		// Logo mark and name
+		float lx = panelX + 14;
+		float ly = panelY + 16;
+		Shapes.glow(g, lx, ly, 16, 16, 5, 6, fade(Shapes.fade(accent, 0.35f)));
+		Shapes.gradient(g, lx, ly, 16, 16, 5, fade(Shapes.mix(accent, 0xFFFFFFFF, 0.25f)), fade(accent), false);
+		Shapes.rect(g, lx + 4, ly + 4, 8, 2, 1, fade(0xFFFFFFFF));
+		Shapes.rect(g, lx + 7, ly + 4, 2, 8.5f, 1, fade(0xFFFFFFFF));
+		text(g, "Terrible", panelX + 36, panelY + 16, TEXT);
+		text(g, "Client", panelX + 36, panelY + 26, MUTED);
+
+		// Highlight pill glides between entries
+		float pillY = panelY + NAV_TOP + navY * NAV_H;
+		Shapes.rect(g, panelX + 10, pillY + 2, sidebarW - 14, NAV_H - 4, 6, fade(Shapes.fade(accent, 0.18f)));
+		Shapes.rect(g, panelX + 10, pillY + 8, 2, NAV_H - 16, 1, fade(accent));
+
+		for (int i = 0; i < tabs.size(); i++) {
+			Tab t = tabs.get(i);
+			int y = panelY + NAV_TOP + i * NAV_H;
+			float selected = Math.max(0f, 1f - Math.abs(navY - i));
+			if (t.hover > 0 && i != active) {
+				Shapes.rect(g, panelX + 10, y + 2, sidebarW - 14, NAV_H - 4, 6,
+						fade(Shapes.fade(0x12FFFFFF, t.hover)));
 			}
-			return true;
+			float lit = Math.max(selected, t.hover * 0.6f);
+			icon(g, t.icon, panelX + 23, y + NAV_H / 2f, Shapes.mix(MUTED, t.accent, lit));
+			text(g, t.name, panelX + 33, y + 10, Shapes.mix(MUTED, TEXT, lit));
+			// Dot marks features that are switched on
+			if (t.master.shown > 0.01f) {
+				float dx = panelX + sidebarW - 10;
+				float dy = y + NAV_H / 2f;
+				Shapes.glow(g, dx - 1, dy - 1, 2, 2, 1, 4, fade(Shapes.fade(t.accent, 0.5f * t.master.shown)));
+				Shapes.circle(g, dx, dy, 1.75f * t.master.shown, fade(t.accent));
+			}
 		}
-		if (my < contentTop() || my > contentBottom()) {
-			return false;
-		}
-		for (Placed p : layout()) {
+
+		text(g, "Esc to close", panelX + 14, panelY + panelH - 20, Shapes.fade(MUTED, 0.75f));
+	}
+
+	private void renderHero(GuiGraphics g) {
+		Tab t = tab();
+		float in = easeOut(page);
+		float outer = alpha;
+		alpha = outer * in;
+		int x = contentX() + 2;
+		text(g, t.name, x, panelY + 15, TEXT);
+		text(g, clip(t.description, contentW() - SWITCH_W - 16), x, panelY + 27, MUTED);
+		alpha = outer;
+		toggle(g, heroSwitchX(), panelY + 18, t.master);
+	}
+
+	private void renderRows(GuiGraphics g) {
+		int top = contentTop();
+		int bottom = contentBottom();
+		int x = contentX();
+		int w = contentW();
+		// Snap to whole pixels so text stays crisp while scrolling
+		float guiScale = this.minecraft.getWindow().getGuiScale();
+		float offset = Math.round(scroll * guiScale) / guiScale;
+		float outer = alpha;
+		// Options fade back while their feature is off, but stay usable
+		float strength = 0.62f + 0.38f * tab().master.shown;
+
+		g.enableScissor(panelX + sidebarW, top, panelX + panelW, bottom);
+		List<Placed> rows = layout();
+		int group = -1;
+		for (int i = 0; i < rows.size(); i++) {
+			Placed p = rows.get(i);
 			Row row = p.row();
-			if (my < p.y() || my >= p.y() + row.height()) {
+			if (row.kind == Kind.HEADER) {
+				group++;
+			}
+			// Groups rise into place one after another when a page opens
+			float in = easeOut(Math.max(0f, Math.min(1f, page * 1.5f - group * 0.2f)));
+			alpha = outer * in;
+			float y = top + p.y() - offset + 8 * (1 - in);
+			if (row.kind == Kind.HEADER) {
+				int end = i + 1;
+				int cardH = 0;
+				while (end < rows.size() && rows.get(end).row().kind != Kind.HEADER) {
+					cardH += rows.get(end++).row().height();
+				}
+				if (y + row.height() + cardH < top || y > bottom) {
+					i = end - 1;
+					continue;
+				}
+				Shapes.rect(g, x, y + row.height(), w, cardH, 7, fade(CARD));
+				Shapes.outline(g, x, y + row.height(), w, cardH, 7, 0.5f, fade(LINE));
+				g.pose().pushMatrix();
+				g.pose().translate(0, y);
+				text(g, row.label, x + 3, 7, Shapes.mix(MUTED, accent, 0.55f));
+				g.pose().popMatrix();
 				continue;
 			}
+			if (y + row.height() < top || y > bottom) {
+				continue;
+			}
+			if (row.hover > 0) {
+				Shapes.rect(g, x + 2, y + 1.5f, w - 4, row.height() - 3, 5,
+						fade(Shapes.fade(0x10FFFFFF, row.hover)));
+			}
+			if (rows.get(i - 1).row().kind != Kind.HEADER) {
+				Shapes.rect(g, x + PAD, y - 0.25f, w - PAD * 2, 0.5f, 0, fade(LINE));
+			}
+			// Swatches keep full strength so their colours read true
+			alpha *= row.kind == Kind.COLOR ? 1f : strength;
+			g.pose().pushMatrix();
+			g.pose().translate(0, y);
 			switch (row.kind) {
 				case TOGGLE -> {
-					row.boolSet.accept(!row.boolGet.getAsBoolean());
-					Settings.save();
-					return true;
+					text(g, clip(row.label, w - SWITCH_W - PAD * 3), x + PAD, 8, TEXT);
+					toggle(g, x + w - PAD - SWITCH_W, (row.height() - SWITCH_H) / 2f, row);
 				}
-				case SLIDER -> {
-					activeSlider = row;
-					applySlider(row, mx);
-					return true;
-				}
-				case COLOR -> {
-					int dir = e.button() == 1 ? -1 : 1;
-					row.colorSet.accept(Settings.cycleColor(row.colorGet.getAsInt(), dir));
-					Settings.save();
-					return true;
-				}
+				case SLIDER -> slider(g, x + PAD, w - PAD * 2, row);
+				case COLOR -> swatches(g, x + PAD, w - PAD * 2, row);
 				default -> {
-					return false;
 				}
 			}
+			g.pose().popMatrix();
 		}
-		return false;
+		alpha = outer;
+		g.disableScissor();
+
+		if (maxScroll() > 0) {
+			// Content dissolves into the panel edge instead of being cut off
+			int edge = Shapes.mix(PANEL_TOP, PANEL_BOTTOM, 0.95f);
+			float more = Math.min(1f, (maxScroll() - offset) / 12f);
+			g.fillGradient(x, bottom - 14, x + w, bottom, edge & 0xFFFFFF, fade(Shapes.fade(edge, more)));
+
+			float view = bottom - top - 12;
+			float thumb = Math.max(18, view * (bottom - top) / contentHeight());
+			float ty = top + 2 + Math.min(1f, offset / maxScroll()) * (view - thumb);
+			Shapes.rect(g, panelX + panelW - 6, ty, 2.5f, thumb, 1.25f, fade(Shapes.fade(accent, 0.7f)));
+		}
+	}
+
+	private void toggle(GuiGraphics g, float x, float y, Row row) {
+		float t = row.shown;
+		if (t > 0.01f) {
+			Shapes.glow(g, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2f, 5, fade(Shapes.fade(accent, 0.28f * t)));
+		}
+		int off = Shapes.mix(TRACK, 0xFF4A5265, row.hover);
+		Shapes.gradient(g, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2f,
+				fade(Shapes.mix(off, Shapes.mix(accent, 0xFFFFFFFF, 0.18f), t)),
+				fade(Shapes.mix(off, accent, t)), false);
+		// The knob stretches mid-travel, then settles back into a circle
+		float knob = SWITCH_H - 4;
+		float stretch = 4f * t * (1 - t) * 4f;
+		float kx = x + 2 + t * (SWITCH_W - 4 - knob) - stretch / 2f;
+		kx = Math.max(x + 2, Math.min(x + SWITCH_W - 2 - knob - stretch, kx));
+		Shapes.glow(g, kx, y + 2.5f, knob + stretch, knob, knob / 2f, 2, fade(0x38000000));
+		Shapes.rect(g, kx, y + 2, knob + stretch, knob, knob / 2f, fade(0xFFFFFFFF));
+	}
+
+	private void slider(GuiGraphics g, int x, int w, Row row) {
+		String value = (int) row.numGet.getAsDouble() + row.suffix;
+		int vw = this.font.width(value);
+		text(g, clip(row.label, w - vw - 8), x, 6, TEXT);
+		text(g, value, x + w - vw, 6, Shapes.mix(accent, 0xFFFFFFFF, 0.35f));
+
+		float ty = 21;
+		float knobX = x + row.shown * w;
+		Shapes.rect(g, x, ty, w, 4, 2, fade(TRACK));
+		if (knobX - x > 0.5f) {
+			Shapes.gradient(g, x, ty, Math.max(4, knobX - x), 4, 2, fade(Shapes.mix(accent, CARD, 0.45f)),
+					fade(accent), true);
+		}
+		float radius = 4f + row.hover * (row == activeSlider ? 1.5f : 0.75f);
+		Shapes.glow(g, knobX - radius, ty + 2 - radius, radius * 2, radius * 2, radius, 3 + 4 * row.hover,
+				fade(Shapes.fade(accent, 0.2f + 0.3f * row.hover)));
+		Shapes.circle(g, knobX, ty + 2, radius, fade(0xFFFFFFFF));
+		Shapes.circle(g, knobX, ty + 2, radius - 2, fade(accent));
+	}
+
+	private void swatches(GuiGraphics g, int x, int w, Row row) {
+		int current = row.colorGet.getAsInt();
+		String name = Settings.paletteName(current);
+		int nw = this.font.width(name);
+		text(g, clip(row.label, w - nw - 8), x, 6, TEXT);
+		text(g, name, x + w - nw, 6, Shapes.mix(0xFF000000 | current, 0xFFFFFFFF, 0.35f));
+		for (int i = 0; i < Settings.PALETTE.length; i++) {
+			int c = 0xFF000000 | Settings.PALETTE[i];
+			float cx = x + 6 + i * SWATCH_STEP;
+			boolean selected = Settings.PALETTE[i] == current;
+			if (selected) {
+				Shapes.glow(g, cx - 5, 21, 10, 10, 5, 5, fade(Shapes.fade(c, 0.4f)));
+				Shapes.ring(g, cx, 26, 7, 1, fade(0xFFFFFFFF));
+			}
+			Shapes.circle(g, cx, 26, selected ? 4.75f : 5.25f, fade(c));
+		}
+	}
+
+	private void icon(GuiGraphics g, Icon icon, float cx, float cy, int color) {
+		int c = fade(color);
+		switch (icon) {
+			case PLAYER -> {
+				Shapes.circle(g, cx, cy - 2.75f, 2.5f, c);
+				Shapes.rect(g, cx - 4, cy + 0.75f, 8, 4.5f, 2.25f, c);
+			}
+			case CHEST -> {
+				Shapes.outline(g, cx - 5, cy - 4, 10, 8.5f, 2, 1, c);
+				Shapes.rect(g, cx - 4.5f, cy - 0.75f, 9, 1, 0, c);
+				Shapes.rect(g, cx - 1, cy - 1.75f, 2, 3, 0.75f, c);
+			}
+			case RADAR -> {
+				Shapes.ring(g, cx, cy, 5, 1, c);
+				Shapes.ring(g, cx, cy, 2.75f, 0.75f, Shapes.fade(c, 0.7f));
+				Shapes.circle(g, cx, cy, 1, c);
+			}
+			case CAMERA -> {
+				Shapes.rect(g, cx - 2, cy - 4.5f, 4, 2, 0.75f, c);
+				Shapes.outline(g, cx - 5, cy - 3.25f, 10, 7.5f, 2, 1, c);
+				Shapes.ring(g, cx, cy + 0.5f, 2, 1, c);
+			}
+		}
+	}
+
+	// ---- Input ----
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent e, boolean dblClick) {
+		if (e.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+			return false;
+		}
+		double mx = e.x();
+		double my = e.y();
+		int nav = navAt(mx, my);
+		if (nav >= 0) {
+			if (nav != active) {
+				active = nav;
+				lastTab = nav;
+				page = 0f;
+				scroll = 0f;
+				scrollTarget = 0;
+				click(1.0f);
+			}
+			return true;
+		}
+		if (overHeroSwitch(mx, my)) {
+			flip(tab().master);
+			return true;
+		}
+		if (inside(mx, my, panelX, panelY, panelW, NAV_TOP)) {
+			draggingPanel = true;
+			grabX = mx - panelX;
+			grabY = my - panelY;
+			return true;
+		}
+		Row row = rowAt(mx, my);
+		if (row == null) {
+			return false;
+		}
+		switch (row.kind) {
+			case TOGGLE -> flip(row);
+			case SLIDER -> {
+				activeSlider = row;
+				applySlider(row, mx);
+			}
+			case COLOR -> {
+				int i = swatchAt(mx);
+				if (i >= 0 && Settings.PALETTE[i] != row.colorGet.getAsInt()) {
+					row.colorSet.accept(Settings.PALETTE[i]);
+					Settings.save();
+					click(1.1f);
+				}
+			}
+			default -> {
+			}
+		}
+		return true;
+	}
+
+	private void flip(Row row) {
+		boolean on = !row.boolGet.getAsBoolean();
+		row.boolSet.accept(on);
+		Settings.save();
+		click(on ? 1.25f : 0.9f);
+	}
+
+	private void click(float pitch) {
+		this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 	}
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent e, double dragX, double dragY) {
 		if (draggingPanel) {
-			panelX = clamp(panelX + (int) dragX, 4, Math.max(4, this.width - panelW - 4));
-			panelY = clamp(panelY + (int) dragY, 4, Math.max(4, this.height - panelH - 4));
+			movePanel((int) Math.round(e.x() - grabX), (int) Math.round(e.y() - grabY));
 			return true;
 		}
 		if (activeSlider != null) {
@@ -454,7 +743,7 @@ public class ClickGuiScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		scrollOffset = clamp(scrollOffset - (int) (scrollY * 12), 0, maxScroll());
+		scrollTarget = clamp(scrollTarget - (int) Math.round(scrollY * 28), 0, maxScroll());
 		return true;
 	}
 
@@ -464,9 +753,22 @@ public class ClickGuiScreen extends Screen {
 			this.onClose();
 			return true;
 		}
-		// Right Shift closing is handled by the tick keybind drain in
-		// TerribleClientClient to avoid a double-toggle.
-		return e.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || super.keyPressed(e);
+		// Keybinds don't fire while a screen is open, so the menu key is handled here
+		if (TerribleClientClient.isMenuKey(e)) {
+			if (!menuKeyHeld) {
+				this.onClose();
+			}
+			return true;
+		}
+		return super.keyPressed(e);
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent e) {
+		if (TerribleClientClient.isMenuKey(e)) {
+			menuKeyHeld = false;
+		}
+		return super.keyReleased(e);
 	}
 
 	@Override
@@ -479,6 +781,43 @@ public class ClickGuiScreen extends Screen {
 	public void removed() {
 		Settings.save();
 		super.removed();
+	}
+
+	// ---- Helpers ----
+
+	private int fade(int argb) {
+		return Shapes.fade(argb, alpha);
+	}
+
+	private void text(GuiGraphics g, String s, int x, int y, int color) {
+		int c = fade(color);
+		// Nearly transparent text isn't worth submitting
+		if ((c >>> 24) > 4) {
+			g.drawString(this.font, s, x, y, c, false);
+		}
+	}
+
+	/** Shortens text with an ellipsis when it would not fit. */
+	private String clip(String s, int width) {
+		if (this.font.width(s) <= width) {
+			return s;
+		}
+		return this.font.plainSubstrByWidth(s, Math.max(0, width - this.font.width("..."))) + "...";
+	}
+
+	/** Moves towards a target at a frame-rate independent speed, snapping when close. */
+	private static float approach(float value, float target, float dt, float speed) {
+		float next = value + (target - value) * (1f - (float) Math.exp(-speed * dt));
+		return Math.abs(target - next) < 0.002f ? target : next;
+	}
+
+	private static float easeOut(float t) {
+		float inv = 1f - t;
+		return 1f - inv * inv * inv;
+	}
+
+	private static boolean inside(double mx, double my, int x, int y, int w, int h) {
+		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
 
 	private static int clamp(int v, int lo, int hi) {
