@@ -257,6 +257,8 @@ public final class BaseFinder {
 	private static void rebuildSites(Vec3 player) {
 		sites.clear();
 		List<Evidence> pool = new ArrayList<>();
+		// Horizontal-only range: a base deep underneath still counts when you're on the surface.
+		double rangeSq = Settings.baseRange * Settings.baseRange;
 		for (ScannedChunk chunk : scanned.values()) {
 			for (Evidence e : chunk.evidence()) {
 				boolean wanted = switch (e.clue().group) {
@@ -264,7 +266,13 @@ public final class BaseFinder {
 					case TUNNEL -> Settings.baseTunnels;
 					default -> true;
 				};
-				if (wanted && e.box().distanceToSqr(player) <= Settings.baseRange * Settings.baseRange) {
+				if (!wanted) {
+					continue;
+				}
+				Vec3 center = e.box().getCenter();
+				double dx = center.x - player.x;
+				double dz = center.z - player.z;
+				if (dx * dx + dz * dz <= rangeSq) {
 					pool.add(e);
 				}
 			}
