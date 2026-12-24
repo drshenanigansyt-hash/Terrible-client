@@ -82,10 +82,12 @@ public class TerribleClientClient implements ClientModInitializer {
 		BlockEsp.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("main"));
+		// Feature toggles are unbound by default; the menu (Right Shift) is the main way in.
+		// Assign keys in Controls -> Terrible Client if you want shortcuts.
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.toggle_esp",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_P,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category));
 		menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.open_menu",
@@ -95,12 +97,12 @@ public class TerribleClientClient implements ClientModInitializer {
 		freecamKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.freecam",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_F8,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category));
 		blockEspKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.block_esp",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_B,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
