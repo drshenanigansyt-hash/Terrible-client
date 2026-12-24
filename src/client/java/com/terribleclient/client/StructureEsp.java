@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -23,7 +24,10 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -82,6 +86,12 @@ public final class StructureEsp {
 	public static boolean showRuinedPortal = true;
 	public static boolean showVillage = true;
 	public static boolean showRuins = true;
+	public static boolean showTrailRuins = true;
+	public static boolean showOceanRuins = true;
+	public static boolean showIgloo = true;
+	public static boolean showPillagerOutpost = true;
+	public static boolean showJungleTemple = true;
+	public static boolean showDesertWell = true;
 
 	private static Path configFile() {
 		return FabricLoader.getInstance().getConfigDir().resolve("terribleclient-structure.properties");
@@ -122,6 +132,12 @@ public final class StructureEsp {
 		showRuinedPortal = parseBool(p, "structure.ruinedPortal", showRuinedPortal);
 		showVillage = parseBool(p, "structure.village", showVillage);
 		showRuins = parseBool(p, "structure.ruins", showRuins);
+		showTrailRuins = parseBool(p, "structure.trailRuins", true);
+		showOceanRuins = parseBool(p, "structure.oceanRuins", true);
+		showIgloo = parseBool(p, "structure.igloo", showIgloo);
+		showPillagerOutpost = parseBool(p, "structure.pillagerOutpost", showPillagerOutpost);
+		showJungleTemple = parseBool(p, "structure.jungleTemple", showJungleTemple);
+		showDesertWell = parseBool(p, "structure.desertWell", showDesertWell);
 	}
 
 	public static void save() {
@@ -146,6 +162,12 @@ public final class StructureEsp {
 		p.setProperty("structure.ruinedPortal", Boolean.toString(showRuinedPortal));
 		p.setProperty("structure.village", Boolean.toString(showVillage));
 		p.setProperty("structure.ruins", Boolean.toString(showRuins));
+		p.setProperty("structure.trailRuins", Boolean.toString(showTrailRuins));
+		p.setProperty("structure.oceanRuins", Boolean.toString(showOceanRuins));
+		p.setProperty("structure.igloo", Boolean.toString(showIgloo));
+		p.setProperty("structure.pillagerOutpost", Boolean.toString(showPillagerOutpost));
+		p.setProperty("structure.jungleTemple", Boolean.toString(showJungleTemple));
+		p.setProperty("structure.desertWell", Boolean.toString(showDesertWell));
 		try (OutputStream out = Files.newOutputStream(configFile())) {
 			p.store(out, "TerribleClient Structure Detector settings");
 		} catch (IOException e) {
@@ -207,8 +229,14 @@ public final class StructureEsp {
 			case "Woodland Mansion" -> showWoodlandMansion;
 			case "Ruined Portal" -> showRuinedPortal;
 			case "Village" -> showVillage;
-			case "Ruins" -> showRuins;
-			default -> true;
+			case "Archaeology" -> showDesertWell || (showRuins && (showTrailRuins || showOceanRuins));
+			case "Trail Ruins" -> showRuins && showTrailRuins;
+			case "Ocean Ruins" -> showRuins && showOceanRuins;
+			case "Igloo" -> showIgloo;
+			case "Pillager Outpost" -> showPillagerOutpost;
+			case "Jungle Temple" -> showJungleTemple;
+			case "Desert Well" -> showDesertWell;
+			default -> false;
 		};
 	}
 
@@ -217,18 +245,22 @@ public final class StructureEsp {
 			return;
 		}
 		List<Rule> list = new ArrayList<>();
-		addRule(list, "Ancient City", 1, "reinforced_deepslate");
+		addRule(list, "Ancient City", 8, "reinforced_deepslate");
 		addRule(list, "Trial Chambers", 1, "trial_spawner", "vault");
 		addRule(list, "Bastion Remnant", 1, "gilded_blackstone");
-		addRule(list, "End City", 1, "purpur_block", "purpur_pillar", "end_stone_bricks");
-		addRule(list, "Nether Fortress", 4, "nether_bricks");
+		addRule(list, "End City", 8, "purpur_pillar", "purpur_stairs");
+		addRule(list, "Nether Fortress", 6, "nether_brick_fence");
 		addRule(list, "Ocean Monument", 8, "prismarine_bricks", "dark_prismarine");
 		addRule(list, "Desert Pyramid", 1, "blue_terracotta");
-		addRule(list, "Stronghold", 1, "end_portal_frame");
-		addRule(list, "Woodland Mansion", 12, "dark_oak_planks");
-		addRule(list, "Ruined Portal", 1, "crying_obsidian");
+		addRule(list, "Stronghold", 8, "end_portal_frame");
+		addRule(list, "Woodland Mansion", 48, "dark_oak_planks");
+		addRule(list, "Ruined Portal", 4, "obsidian", "crying_obsidian");
 		addRule(list, "Village", 1, "bell");
-		addRule(list, "Ruins", 2, "suspicious_sand", "suspicious_gravel");
+		// Shared archaeology anchors are classified once, never shown as generic ruins.
+		addRule(list, "Archaeology", 1, "suspicious_sand", "suspicious_gravel");
+		addRule(list, "Igloo", 2, "red_bed");
+		addRule(list, "Pillager Outpost", 2, "white_wall_banner");
+		addRule(list, "Jungle Temple", 2, "tripwire_hook");
 		rules = List.copyOf(list);
 		blockToRule = new HashMap<>();
 		for (Rule rule : rules) {
@@ -253,6 +285,108 @@ public final class StructureEsp {
 		if (!blocks.isEmpty()) {
 			list.add(new Rule(name, minBlocks, List.copyOf(blocks)));
 		}
+	}
+
+	/** Counts near one actual anchor, never the whole bounding box of a long chain. */
+	private static final class Palette {
+		final Object2IntOpenHashMap<Block> counts = new Object2IntOpenHashMap<>();
+		boolean hasBed;
+
+		int n(Block block) {
+			return counts.getInt(block);
+		}
+
+		void add(Block block) {
+			if (counts.addTo(block, 1) == 0 && block.defaultBlockState().is(BlockTags.BEDS)) {
+				hasBed = true;
+			}
+		}
+
+		boolean outpost() {
+			return n(Blocks.WHITE_WALL_BANNER) >= 2 && n(Blocks.DARK_OAK_FENCE) >= 6
+					&& n(Blocks.DARK_OAK_LOG) >= 8 && n(Blocks.BIRCH_PLANKS) >= 12;
+		}
+
+		// Shared anchors need a specific setting, even when only one toggle is enabled.
+		String archaeology() {
+			if (n(Blocks.SUSPICIOUS_GRAVEL) > 0 && n(Blocks.MUD_BRICKS) >= 4
+					&& n(Blocks.GRAVEL) >= 5 && n(Blocks.BRICKS) + n(Blocks.PACKED_MUD)
+					+ n(Blocks.RED_TERRACOTTA) + n(Blocks.WHITE_TERRACOTTA) + n(Blocks.MUD_BRICK_STAIRS) >= 2) {
+				return "Trail Ruins";
+			}
+			int water = n(Blocks.WATER);
+			if (n(Blocks.SUSPICIOUS_SAND) > 0 && n(Blocks.SANDSTONE) >= 20
+					&& n(Blocks.SANDSTONE_SLAB) >= 6 && water >= 4 && water <= 20) {
+				return "Desert Well";
+			}
+			int stone = n(Blocks.STONE_BRICKS) + n(Blocks.MOSSY_STONE_BRICKS) + n(Blocks.CRACKED_STONE_BRICKS);
+			if (water >= 64 && ((n(Blocks.SUSPICIOUS_GRAVEL) > 0 && stone >= 6 && n(Blocks.GRAVEL) >= 4)
+					|| (n(Blocks.SUSPICIOUS_SAND) > 0 && n(Blocks.CUT_SANDSTONE) >= 5
+					&& n(Blocks.CHISELED_SANDSTONE) + n(Blocks.POLISHED_GRANITE) + n(Blocks.SEA_LANTERN) > 0))) {
+				return "Ocean Ruins";
+			}
+			return null;
+		}
+
+		String classify(String name) {
+			if (name.equals("Archaeology")) return archaeology();
+			boolean matches = switch (name) {
+				case "Ancient City" -> n(Blocks.REINFORCED_DEEPSLATE) >= 8
+						&& n(Blocks.DEEPSLATE_BRICKS) + n(Blocks.DEEPSLATE_TILES) >= 12;
+				case "Trial Chambers" -> n(Blocks.TUFF_BRICKS) >= 12
+						&& n(Blocks.POLISHED_TUFF) + n(Blocks.CHISELED_TUFF_BRICKS) >= 3;
+				case "Bastion Remnant" -> n(Blocks.POLISHED_BLACKSTONE_BRICKS) >= 16
+						&& n(Blocks.BLACKSTONE) + n(Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS) >= 8;
+				case "End City" -> n(Blocks.PURPUR_BLOCK) >= 16 && n(Blocks.PURPUR_PILLAR) >= 3
+						&& n(Blocks.PURPUR_STAIRS) + n(Blocks.END_STONE_BRICKS) >= 6;
+				case "Nether Fortress" -> n(Blocks.NETHER_BRICKS) >= 64 && n(Blocks.NETHER_BRICK_FENCE) >= 6;
+				case "Ocean Monument" -> n(Blocks.PRISMARINE_BRICKS) >= 32 && n(Blocks.PRISMARINE) >= 12
+						&& n(Blocks.DARK_PRISMARINE) + n(Blocks.SEA_LANTERN) >= 2 && n(Blocks.WATER) >= 32;
+				case "Desert Pyramid" -> n(Blocks.ORANGE_TERRACOTTA) >= 6 && n(Blocks.SANDSTONE) >= 40
+						&& n(Blocks.TNT) + n(Blocks.CHISELED_SANDSTONE) >= 2;
+				case "Stronghold" -> n(Blocks.END_PORTAL_FRAME) >= 8 && n(Blocks.IRON_BARS) >= 4
+						&& n(Blocks.STONE_BRICKS) + n(Blocks.MOSSY_STONE_BRICKS) >= 16;
+				case "Woodland Mansion" -> n(Blocks.DARK_OAK_PLANKS) >= 48 && n(Blocks.DARK_OAK_LOG) >= 10
+						&& n(Blocks.GLASS_PANE) >= 8 && n(Blocks.COBBLESTONE) >= 8
+						&& n(Blocks.BIRCH_PLANKS) >= 12 && !outpost();
+				case "Ruined Portal" -> n(Blocks.OBSIDIAN) + n(Blocks.CRYING_OBSIDIAN) >= 4
+						&& n(Blocks.NETHERRACK) >= 8 && n(Blocks.MAGMA_BLOCK) + n(Blocks.CHEST) > 0
+						&& n(Blocks.STONE_BRICKS) + n(Blocks.STONE_BRICK_SLAB)
+						+ n(Blocks.POLISHED_BLACKSTONE_BRICKS) + n(Blocks.POLISHED_BLACKSTONE_BRICK_SLAB) >= 4;
+				case "Village" -> (hasBed || n(Blocks.HAY_BLOCK) >= 3 || n(Blocks.COMPOSTER) > 0)
+						&& (n(Blocks.DIRT_PATH) >= 6 || n(Blocks.FARMLAND) >= 4 || n(Blocks.HAY_BLOCK) >= 4);
+				case "Igloo" -> n(Blocks.SNOW_BLOCK) >= 24 && n(Blocks.ICE) >= 1
+						&& n(Blocks.WHITE_CARPET) >= 3 && n(Blocks.FURNACE) > 0 && n(Blocks.CRAFTING_TABLE) > 0;
+				case "Pillager Outpost" -> outpost();
+				case "Jungle Temple" -> n(Blocks.MOSSY_COBBLESTONE) >= 30 && n(Blocks.TRIPWIRE_HOOK) >= 2
+						&& n(Blocks.DISPENSER) > 0 && n(Blocks.STICKY_PISTON) >= 2;
+				default -> false;
+			};
+			return matches ? name : null;
+		}
+	}
+
+	private static Palette nearby(Level level, BlockPos center, int radius) {
+		Palette p = new Palette();
+		int x0 = center.getX() - radius, x1 = center.getX() + radius;
+		int z0 = center.getZ() - radius, z1 = center.getZ() + radius;
+		for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) {
+			for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+				if (!(level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) continue;
+				LevelChunkSection[] sections = chunk.getSections();
+				for (int y = center.getY() - 8; y <= center.getY() + 8; y++) {
+					int index = level.getSectionIndex(y);
+					if (index < 0 || index >= sections.length || sections[index].hasOnlyAir()) continue;
+					for (int z = Math.max(z0, cz << 4); z <= Math.min(z1, (cz << 4) + 15); z++) {
+						for (int x = Math.max(x0, cx << 4); x <= Math.min(x1, (cx << 4) + 15); x++) {
+							var state = sections[index].getBlockState(x & 15, y & 15, z & 15);
+							if (!state.isAir()) p.add(state.getBlock());
+						}
+					}
+				}
+			}
+		}
+		return p;
 	}
 
 	public static void tick(Minecraft mc) {
@@ -284,6 +418,10 @@ public final class StructureEsp {
 	private static void scan(Minecraft mc) {
 		found.clear();
 		Map<Rule, List<BlockPos>> byRule = new HashMap<>();
+		Map<Block, Rule> active = new HashMap<>(blockToRule);
+		active.values().removeIf(rule -> !ruleEnabled(rule.name())
+				|| (mc.level.dimension() == Level.END && rule.name().equals("Ruined Portal")));
+		if (active.isEmpty()) return;
 		int chunkR = (int) Math.ceil(range);
 		int pcx = mc.player.blockPosition().getX() >> 4;
 		int pcz = mc.player.blockPosition().getZ() >> 4;
@@ -317,25 +455,23 @@ public final class StructureEsp {
 				if (section == null || section.hasOnlyAir()) {
 					continue;
 				}
-				if (!section.maybeHas(state -> {
-					Rule r = blockToRule.get(state.getBlock());
-					return r != null && ruleEnabled(r.name());
-				})) {
+				if (!section.maybeHas(state -> active.containsKey(state.getBlock()))) {
 					continue;
 				}
 				int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
 				for (int y = 0; y < 16; y++) {
 					for (int z = 0; z < 16; z++) {
 						for (int x = 0; x < 16; x++) {
-							Rule rule = blockToRule.get(section.getBlockState(x, y, z).getBlock());
-							if (rule == null || !ruleEnabled(rule.name())) {
+							Block block = section.getBlockState(x, y, z).getBlock();
+							Rule rule = active.get(block);
+							if (rule == null) {
 								continue;
 							}
 							List<BlockPos> list = byRule.computeIfAbsent(rule, k -> new ArrayList<>());
-							if (list.size() >= MAX_PER_RULE) {
-								continue; // capped per rule so one huge structure can't hide the rest
-							}
 							list.add(new BlockPos(baseX + x, minY + y, baseZ + z));
+							if (list.size() == MAX_PER_RULE) {
+								for (Block b : rule.blocks()) active.remove(b);
+							}
 						}
 					}
 				}
@@ -368,10 +504,10 @@ public final class StructureEsp {
 					int gx = Math.floorDiv(curPos.getX(), 16);
 					int gy = Math.floorDiv(curPos.getY(), 16);
 					int gz = Math.floorDiv(curPos.getZ(), 16);
-					// +-3 cells covers the 32-block link radius from anywhere in a cell
-					for (int dx = -3; dx <= 3; dx++) {
-						for (int dy = -3; dy <= 3; dy++) {
-							for (int dz = -3; dz <= 3; dz++) {
+					// Cell offsets of 3 or more are at least 33 blocks apart.
+					for (int dx = -2; dx <= 2; dx++) {
+						for (int dy = -2; dy <= 2; dy++) {
+							for (int dz = -2; dz <= 2; dz++) {
 								for (int next : grid.getOrDefault(new Cell(gx + dx, gy + dy, gz + dz), List.of())) {
 									if (!visited[next]
 											&& positions.get(next).distSqr(curPos) <= CLUSTER_RADIUS_SQ) {
@@ -394,6 +530,15 @@ public final class StructureEsp {
 				if (union == null) {
 					continue;
 				}
+				Vec3 middle = union.getCenter();
+				BlockPos anchor = positions.get(comp.getFirst());
+				for (int index : comp) {
+					BlockPos candidate = positions.get(index);
+					if (candidate.distToCenterSqr(middle) < anchor.distToCenterSqr(middle)) anchor = candidate;
+				}
+				int radius = rule.name().equals("Village") ? 16 : 10;
+				String kind = nearby(mc.level, anchor, radius).classify(rule.name());
+				if (kind == null || !ruleEnabled(kind)) continue;
 				AABB box = union.inflate(0.5);
 				double cx = (box.minX + box.maxX) / 2.0;
 				double cy = (box.minY + box.maxY) / 2.0;
@@ -402,7 +547,7 @@ public final class StructureEsp {
 						(cx - feet.x) * (cx - feet.x)
 								+ (cy - feet.y) * (cy - feet.y)
 								+ (cz - feet.z) * (cz - feet.z)));
-				found.add(new Match(rule.name(), box, dist));
+				found.add(new Match(kind, box, dist));
 			}
 		}
 		found.sort(Comparator.comparingInt(Match::distance));
