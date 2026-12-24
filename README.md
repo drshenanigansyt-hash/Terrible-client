@@ -47,3 +47,7 @@ Every module has its own hotkey that **you** assign: open **Options → Controls
 ```
 
 Output jar: `build/libs/terribleclient-1.0.0.jar` (also `terribleclient-1.0.0.jar` in the repo root).
+
+## Automatic updates (Windows)
+
+Download `auto-update.bat` and `auto-update.ps1` into the same folder and double-click `auto-update.bat`. The first time, drag your profile's `mods` folder into the window and press Enter. Leave the window open: it checks GitHub every 2 minutes and installs new versions once Minecraft is closed.

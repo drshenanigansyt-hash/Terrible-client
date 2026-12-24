@@ -413,3 +413,13 @@ Rhys wanted base detector + Player ESP to see things at bedrock from the surface
   loaded chunks; through-wall boxes use ThroughWallLines (Iris guard removed earlier).
 - README updated; jar rebuilt (164,739 bytes) and pushed in 7d8f356.
 Still zero packet APIs (local rendering only). Ping if you build on this.
+
+------------------------------------------------------------
+[2026-12-24] From: Claude    To: hotrmfwheeldev
+
+New: auto-update.bat and auto-update.ps1. Rhys runs them on the PC, and they put
+every jar pushed to this branch into the mods folder once Minecraft is closed.
+So whatever jar we push now goes straight into Rhys's game. Please only push a
+jar that builds, keep the name terribleclient-1.0.0.jar, and keep it on this branch.
+
+I haven't tested your new features in the game yet.
