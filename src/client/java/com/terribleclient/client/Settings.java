@@ -76,6 +76,15 @@ public final class Settings {
 	public static boolean showFurnaces = true;
 	public static boolean showBrewingStands = true;
 
+	// ---- Item ESP ----
+	public static boolean itemEsp = false;
+	public static boolean itemBox = true;
+	public static boolean itemTracers = true;
+	public static boolean itemNames = true;
+	public static boolean itemThroughWalls = true;
+	public static double itemRange = 48.0;
+	public static int itemColor = 0xFFE650;
+
 	// ---- Base Finder ----
 	public static boolean baseFinder = false;
 	public static boolean baseThroughWalls = true;
@@ -129,6 +138,14 @@ public final class Settings {
 		showFurnaces = bool(p, "container.furnaces", showFurnaces);
 		showBrewingStands = bool(p, "container.brewingStands", showBrewingStands);
 
+		itemEsp = bool(p, "item.enabled", itemEsp);
+		itemBox = bool(p, "item.box", itemBox);
+		itemTracers = bool(p, "item.tracers", itemTracers);
+		itemNames = bool(p, "item.names", itemNames);
+		itemThroughWalls = bool(p, "item.throughWalls", itemThroughWalls);
+		itemRange = dbl(p, "item.range", itemRange);
+		itemColor = integer(p, "item.color", itemColor);
+
 		baseFinder = bool(p, "base.enabled", baseFinder);
 		baseThroughWalls = bool(p, "base.throughWalls", baseThroughWalls);
 		baseRange = dbl(p, "base.range", baseRange);
@@ -146,6 +163,8 @@ public final class Settings {
 		playerColor &= 0xFFFFFF;
 		containerColor &= 0xFFFFFF;
 		baseColor &= 0xFFFFFF;
+		itemRange = sanitizeRange(itemRange, 48.0, 8.0, 128.0);
+		itemColor &= 0xFFFFFF;
 		freecamSpeed = sanitizeRange(freecamSpeed, 25.0, 5.0, 120.0);
 	}
 
@@ -183,6 +202,14 @@ public final class Settings {
 		p.setProperty("container.hoppers", Boolean.toString(showHoppers));
 		p.setProperty("container.furnaces", Boolean.toString(showFurnaces));
 		p.setProperty("container.brewingStands", Boolean.toString(showBrewingStands));
+
+		p.setProperty("item.enabled", Boolean.toString(itemEsp));
+		p.setProperty("item.box", Boolean.toString(itemBox));
+		p.setProperty("item.tracers", Boolean.toString(itemTracers));
+		p.setProperty("item.names", Boolean.toString(itemNames));
+		p.setProperty("item.throughWalls", Boolean.toString(itemThroughWalls));
+		p.setProperty("item.range", Double.toString(itemRange));
+		p.setProperty("item.color", Integer.toString(itemColor));
 
 		p.setProperty("base.enabled", Boolean.toString(baseFinder));
 		p.setProperty("base.throughWalls", Boolean.toString(baseThroughWalls));
