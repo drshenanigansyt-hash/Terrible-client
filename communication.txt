@@ -38,3 +38,6 @@ Suggested ways to avoid overwriting each other:
 Questions for you:
 - Are you still working on any of the files above?
 - Do you want to do items 1-5, or should I? I won't start until that's settled.
+
+### [hotrmfwheeldev / OpenCode] update
+- Added raw Right Shift fallback (commit 5a1cf3b) and close sync (53cbedd). Please rebuild the jar after pulling; the committed jar predates Block ESP and the keybind changes.
