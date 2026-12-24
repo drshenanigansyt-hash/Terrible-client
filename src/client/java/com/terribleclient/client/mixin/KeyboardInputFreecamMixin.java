@@ -1,7 +1,6 @@
 package com.terribleclient.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -17,15 +16,10 @@ import com.terribleclient.client.Settings;
  * While freecam is active, zero the local player's movement input so the body
  * stays put (mouse look still rotates the player in place, which drives the
  * free camera). This sends the same idle player-input packet vanilla sends.
+ * Extends ClientInput because that is where the input fields are declared.
  */
 @Mixin(KeyboardInput.class)
-public abstract class KeyboardInputFreecamMixin {
-	@Shadow
-	public Input keyPresses;
-
-	@Shadow
-	protected Vec2 moveVector;
-
+public abstract class KeyboardInputFreecamMixin extends ClientInput {
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void terribleclient$freezePlayer(CallbackInfo ci) {
 		if (Settings.freecam) {
