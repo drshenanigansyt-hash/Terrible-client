@@ -57,3 +57,47 @@ publishing {
 		}
 	}
 }
+
+tasks.register('packetAudit') {
+	group = 'verification'
+	description = 'Fails if source contains packet, network, interaction or chunk-request APIs.'
+	doLast {
+		def forbidden = [
+			'sendPacket', 'Serverbound', 'Clientbound', 'ClientPacketListener',
+			'FriendlyByteBuf', 'CustomPayload', 'ClientPlayNetworking', 'ServerPlayNetworking',
+			'getConnection', 'sendChat', 'sendCommand', 'startAttack', 'startDestroyBlock',
+			'continueDestroyBlock', 'stopDestroyBlock', 'interactOn', 'useItemOn',
+			'useItem(', 'swing(', 'handleInventoryMouseClick', 'containerClick', 'pickBlock',
+			'requestChunk', 'forceLoad', 'setBlock(', 'destroyBlock', 'attackEntity',
+			'startUsingItem', 'stopUsingItem', 'gameMode.', 'multiPlayerGameMode'
+		]
+		def problems = []
+		project.fileTree('src') {
+			include '**/*.java'
+		}.each { file ->
+			def text = file.getText('UTF-8')
+			text.readLines().eachWithIndex { line, index ->
+				forbidden.each { token ->
+					if (line.contains(token)) {
+						problems << "${file.path}:${index + 1}: forbidden '${token}': ${line.trim()}"
+					}
+				}
+				if (line =~ /\.send\s*\(/) {
+					problems << "${file.path}:${index + 1}: forbidden '.send(': ${line.trim()}"
+				}
+			}
+			def matcher = (text =~ /getChunk\s*\([^;{}]*?,\s*true\s*\)/)
+			while (matcher.find()) {
+				problems << "${file.path}: getChunk(..., true) would request a chunk: ${matcher.group()}"
+			}
+		}
+		if (!problems.isEmpty()) {
+			throw new GradleException('Packet-clean audit failed:\n' + problems.join('\n'))
+		}
+		logger.lifecycle('Packet-clean audit passed: no packet/network/interaction APIs and no chunk requests in src.')
+	}
+}
+
+tasks.named('check') {
+	dependsOn 'packetAudit'
+}

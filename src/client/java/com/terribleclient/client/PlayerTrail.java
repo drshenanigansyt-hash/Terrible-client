@@ -21,6 +21,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -43,6 +44,7 @@ public final class PlayerTrail {
 		final UUID id;
 		String name;
 		boolean visible;
+		boolean wasVisible;
 		long lastSeenMs;
 		Vec3 lastSample;
 		final ArrayDeque<Point> points = new ArrayDeque<>();
@@ -62,7 +64,8 @@ public final class PlayerTrail {
 	public static boolean enabled = true;
 	public static boolean throughWalls = true;
 	public static boolean labels = true;
-	public static double range = 160.0; // horizontal recording radius
+	public static boolean alerts = false;
+	public static double range = 256.0; // horizontal recording radius
 	public static double maxAgeSeconds = 90.0;
 	public static int maxPoints = 160;
 	public static int color = 0x3C78FF;
@@ -89,17 +92,24 @@ public final class PlayerTrail {
 		enabled = parseBool(p, "trail.enabled", enabled);
 		throughWalls = parseBool(p, "trail.throughWalls", throughWalls);
 		labels = parseBool(p, "trail.labels", labels);
-		range = sanitizeRange(parseDouble(p, "trail.range", range), 160.0, 32.0, 512.0);
-		maxAgeSeconds = sanitizeRange(parseDouble(p, "trail.maxAgeSeconds", maxAgeSeconds), 90.0, 10.0, 300.0);
-		maxPoints = (int) sanitizeRange(parseInt(p, "trail.maxPoints", maxPoints), 160, 16, 400);
+		alerts = parseBool(p, "trail.alerts", alerts);
+		int version = parseInt(p, "trail.version", 1);
+		range = sanitizeRange(parseDouble(p, "trail.range", range), range, 32.0, 512.0);
+		if (version < 2) {
+			range = Math.max(range, 256.0); // v2: match the raised Player ESP range
+		}
+		maxAgeSeconds = sanitizeRange(parseDouble(p, "trail.maxAgeSeconds", maxAgeSeconds), maxAgeSeconds, 10.0, 300.0);
+		maxPoints = (int) sanitizeRange(parseInt(p, "trail.maxPoints", maxPoints), maxPoints, 16, 400);
 		color = parseInt(p, "trail.color", color) & 0xFFFFFF;
 	}
 
 	public static void save() {
 		Properties p = new Properties();
+		p.setProperty("trail.version", "2");
 		p.setProperty("trail.enabled", Boolean.toString(enabled));
 		p.setProperty("trail.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("trail.labels", Boolean.toString(labels));
+		p.setProperty("trail.alerts", Boolean.toString(alerts));
 		p.setProperty("trail.range", Double.toString(range));
 		p.setProperty("trail.maxAgeSeconds", Double.toString(maxAgeSeconds));
 		p.setProperty("trail.maxPoints", Integer.toString(maxPoints));
@@ -173,6 +183,7 @@ public final class PlayerTrail {
 		}
 		long now = System.currentTimeMillis();
 		for (Trail trail : trails.values()) {
+			trail.wasVisible = trail.visible;
 			trail.visible = false;
 		}
 		double rangeSq = range * range;
@@ -184,7 +195,8 @@ public final class PlayerTrail {
 			Vec3 pos = player.position();
 			double dx = pos.x - center.x;
 			double dz = pos.z - center.z;
-			if (dx * dx + dz * dz > rangeSq) {
+			double distSq = dx * dx + dz * dz;
+			if (distSq > rangeSq) {
 				continue; // horizontal only, so surface players still track bedrock players
 			}
 			UUID id = player.getUUID();
@@ -195,6 +207,9 @@ public final class PlayerTrail {
 				trails.put(id, trail);
 			}
 			trail.name = player.getName().getString();
+			if (alerts && !trail.wasVisible) {
+				notify(mc, "Player seen: " + trail.name + " (" + (int) Math.round(Math.sqrt(distSq)) + "m)");
+			}
 			trail.visible = true;
 			trail.lastSeenMs = now;
 			if (trail.lastSample == null) {
@@ -210,6 +225,9 @@ public final class PlayerTrail {
 		Iterator<Map.Entry<UUID, Trail>> it = trails.entrySet().iterator();
 		while (it.hasNext()) {
 			Trail trail = it.next().getValue();
+			if (alerts && trail.wasVisible && !trail.visible) {
+				notify(mc, "Player left range: " + trail.name);
+			}
 			while (!trail.points.isEmpty() && now - trail.points.peekFirst().timeMs() > maxAgeMs) {
 				if (trail.visible && trail.points.size() == 1) {
 					break; // keep an anchor point while the player is still tracked
@@ -219,6 +237,12 @@ public final class PlayerTrail {
 			if (!trail.visible && trail.points.isEmpty()) {
 				it.remove();
 			}
+		}
+	}
+
+	private static void notify(Minecraft mc, String message) {
+		if (mc.player != null) {
+			mc.player.displayClientMessage(Component.literal(message), true);
 		}
 	}
 
