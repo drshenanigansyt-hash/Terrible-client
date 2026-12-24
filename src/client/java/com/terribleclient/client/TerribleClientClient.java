@@ -26,7 +26,9 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -416,6 +418,9 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	private static void renderPlayerLines(Minecraft mc, VertexConsumer buf, PoseStack pose) {
 		Vec3 from = tracerStart();
+		if (Settings.playerRangeRing) {
+			drawRangeRing(mc, buf, pose);
+		}
 		eachPlayer(mc, (player, dist) -> {
 			int rgb = playerRgb(player, dist);
 			int r = (rgb >> 16) & 0xFF;
@@ -434,7 +439,62 @@ public class TerribleClientClient implements ClientModInitializer {
 				double cz = (box.minZ + box.maxZ) / 2.0;
 				line(buf, pose, from.x, from.y, from.z, cx, box.minY, cz, r, g, b, 140, 1.5f);
 			}
+			if (Settings.playerFacing) {
+				drawFacing(buf, pose, player, box, r, g, b);
+			}
 		});
+	}
+
+	/** Horizontal circle around the local player at the configured player ESP range. */
+	private static void drawRangeRing(Minecraft mc, VertexConsumer buf, PoseStack pose) {
+		if (mc.player == null || Settings.playerRange <= 0.0) {
+			return;
+		}
+		Vec3 center = mc.player.position();
+		double radius = Settings.playerRange;
+		double y = center.y + 0.05;
+		int rgb = Settings.playerColor;
+		int r = (rgb >> 16) & 0xFF;
+		int g = (rgb >> 8) & 0xFF;
+		int b = rgb & 0xFF;
+		int segments = 128;
+		double step = Math.PI * 2.0 / segments;
+		double px = center.x + radius;
+		double pz = center.z;
+		for (int i = 1; i <= segments; i++) {
+			double angle = step * i;
+			double nx = center.x + Math.cos(angle) * radius;
+			double nz = center.z + Math.sin(angle) * radius;
+			line(buf, pose, px, y, pz, nx, y, nz, r, g, b, 90, 1.5f);
+			px = nx;
+			pz = nz;
+		}
+	}
+
+	/** Arrow at head height showing which way a player is looking. */
+	private static void drawFacing(VertexConsumer buf, PoseStack pose, AbstractClientPlayer player,
+								   AABB box, int r, int g, int b) {
+		Vec3 look = player.getViewVector(1.0f);
+		double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+		if (horizontal < 1.0e-4) {
+			return;
+		}
+		double ux = look.x / horizontal;
+		double uz = look.z / horizontal;
+		double cx = (box.minX + box.maxX) / 2.0;
+		double cz = (box.minZ + box.maxZ) / 2.0;
+		double y = box.maxY - 0.05;
+		double tipX = cx + ux * 1.1;
+		double tipZ = cz + uz * 1.1;
+		line(buf, pose, cx, y, cz, tipX, y, tipZ, r, g, b, 230, 2.0f);
+		double wingX = ux * 0.35;
+		double wingZ = uz * 0.35;
+		double sideX = -uz * 0.25;
+		double sideZ = ux * 0.25;
+		line(buf, pose, tipX, y, tipZ, tipX - wingX + sideX, y, tipZ - wingZ + sideZ,
+				r, g, b, 210, 1.5f);
+		line(buf, pose, tipX, y, tipZ, tipX - wingX - sideX, y, tipZ - wingZ - sideZ,
+				r, g, b, 210, 1.5f);
 	}
 
 	private static void renderPlayerFills(Minecraft mc, VertexConsumer buf, PoseStack pose) {
@@ -451,19 +511,58 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	private static void drawNameTag(Minecraft mc, PoseStack pose, MultiBufferSource source,
 									AbstractClientPlayer player, AABB box, int dist) {
-		StringBuilder text = new StringBuilder();
-		text.append(player.getName().getString())
-				.append(" (").append(dist).append("m) ")
-				.append(Math.round(player.getHealth())).append("hp");
+		List<String> lines = new ArrayList<>();
+		lines.add(player.getName().getString() + " (" + dist + "m) " + Math.round(player.getHealth()) + "hp");
+		if (Settings.playerArmor) {
+			StringBuilder armor = new StringBuilder();
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.HEAD), "no helmet");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.CHEST), "no chestplate");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.LEGS), "no leggings");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.FEET), "no boots");
+			lines.add("Armor: " + armor);
+		}
 		if (Settings.playerItems) {
-			ItemStack held = player.getMainHandItem();
-			if (!held.isEmpty()) {
-				text.append(" [").append(held.getHoverName().getString()).append("]");
+			StringBuilder held = new StringBuilder();
+			addEquipment(held, player.getMainHandItem(), "empty");
+			lines.add("Held: " + held);
+			ItemStack off = player.getOffhandItem();
+			if (!off.isEmpty()) {
+				lines.add("Offhand: " + describeItem(off));
 			}
 		}
 		double cx = (box.minX + box.maxX) / 2.0;
 		double cz = (box.minZ + box.maxZ) / 2.0;
-		drawLabel(mc, pose, source, List.of(text.toString()), cx, box.maxY + 0.35, cz);
+		drawLabel(mc, pose, source, lines, cx, box.maxY + 0.35, cz);
+	}
+
+	private static void addEquipment(StringBuilder out, ItemStack stack, String emptyLabel) {
+		if (out.length() > 0) {
+			out.append(", ");
+		}
+		out.append(stack.isEmpty() ? emptyLabel : describeItem(stack));
+	}
+
+	private static String describeItem(ItemStack stack) {
+		StringBuilder out = new StringBuilder(stack.getHoverName().getString());
+		if (stack.getCount() > 1) {
+			out.append(" x").append(stack.getCount());
+		}
+		if (Settings.playerEnchants) {
+			var enchants = stack.getEnchantments();
+			if (!enchants.isEmpty()) {
+				out.append(" [");
+				boolean first = true;
+				for (var entry : enchants.entrySet()) {
+					if (!first) {
+						out.append(", ");
+					}
+					first = false;
+					out.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
+				}
+				out.append(']');
+			}
+		}
+		return out.toString();
 	}
 
 	/** Lines of text that always face the camera, kept readable at any distance. */

@@ -61,6 +61,10 @@ public final class Settings {
 	public static boolean playerHealthBar = true;
 	public static boolean playerHealthColors = false;
 	public static boolean playerItems = true;
+	public static boolean playerArmor = true;
+	public static boolean playerEnchants = true;
+	public static boolean playerFacing = true;
+	public static boolean playerRangeRing = false;
 
 	// ---- Container ESP ----
 	public static boolean containerEsp = false;
@@ -141,6 +145,10 @@ public final class Settings {
 		playerHealthBar = bool(p, "player.healthBar", playerHealthBar);
 		playerHealthColors = bool(p, "player.healthColors", playerHealthColors);
 		playerItems = bool(p, "player.items", playerItems);
+		playerArmor = bool(p, "player.armor", playerArmor);
+		playerEnchants = bool(p, "player.enchants", playerEnchants);
+		playerFacing = bool(p, "player.facing", playerFacing);
+		playerRangeRing = bool(p, "player.rangeRing", playerRangeRing);
 
 		containerEsp = bool(p, "container.esp", containerEsp);
 		containerBox = bool(p, "container.box", containerBox);
@@ -230,6 +238,10 @@ public final class Settings {
 		p.setProperty("player.healthBar", Boolean.toString(playerHealthBar));
 		p.setProperty("player.healthColors", Boolean.toString(playerHealthColors));
 		p.setProperty("player.items", Boolean.toString(playerItems));
+		p.setProperty("player.armor", Boolean.toString(playerArmor));
+		p.setProperty("player.enchants", Boolean.toString(playerEnchants));
+		p.setProperty("player.facing", Boolean.toString(playerFacing));
+		p.setProperty("player.rangeRing", Boolean.toString(playerRangeRing));
 
 		p.setProperty("container.esp", Boolean.toString(containerEsp));
 		p.setProperty("container.box", Boolean.toString(containerBox));

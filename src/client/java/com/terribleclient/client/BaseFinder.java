@@ -70,8 +70,8 @@ public final class BaseFinder {
 		REDSTONE("redstone", Group.PLAYER_MADE, 0.5, 24, true),
 		RAIL("rails", Group.PLAYER_MADE, 0.25, 16, true),
 
-		TUNNEL("straight passage", Group.TUNNEL, 5, 1, true),
-		ROOM("level room", Group.TUNNEL, 5, 1, true),
+		TUNNEL("straight passage", Group.TUNNEL, 4, 1, true),
+		ROOM("walled room", Group.TUNNEL, 4, 1, true),
 
 		NATURAL("natural structure", Group.NATURAL, 0, 1, false);
 
@@ -218,7 +218,7 @@ public final class BaseFinder {
 			// Geometry is corroboration only. No need to search every cave in empty terrain.
 			if (Settings.baseTunnels && !hits.isEmpty() && !hits.containsKey(Clue.NATURAL)
 					&& section.maybeHas(BlockState::isAir)) {
-				addGeometry(chunk, baseX, baseY, baseZ, hits);
+				addGeometry(chunk, section, baseX, baseY, baseZ, hits);
 			}
 			hits.forEach((clue, blocks) -> out.add(new Evidence(clue, blocks.size(), union(blocks),
 					List.copyOf(blocks.subList(0, Math.min(blocks.size(), MAX_BLOCK_BOXES))))));
@@ -226,71 +226,202 @@ public final class BaseFinder {
 		return out;
 	}
 
-	/** One 7+ block walled corridor or 4x4 flat floor and ceiling per section.
-	 * Row masks allow a feature to start anywhere, without retesting each window. */
-	private static void addGeometry(LevelChunk chunk, int bx, int by, int bz, Map<Clue, List<AABB>> hits) {
+	private static final int GEO_LAYERS = 20;
+
+	/**
+	 * One 7+ block walled corridor or walled 4x4 flat room per section.
+	 * Layer states are cached once per call so 512m geometry checks stay cheap.
+	 * Row masks allow a feature to start anywhere, without retesting each window.
+	 */
+	private static void addGeometry(LevelChunk chunk, LevelChunkSection section,
+									int bx, int by, int bz, Map<Clue, List<AABB>> hits) {
+		boolean[][] open = new boolean[GEO_LAYERS][256];
+		boolean[][] solid = new boolean[GEO_LAYERS][256];
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int layer = 0; layer < GEO_LAYERS; layer++) {
+			int ly = layer - 1;
+			for (int z = 0; z < 16; z++) {
+				for (int x = 0; x < 16; x++) {
+					BlockState state;
+					if (ly >= 0 && ly < 16) {
+						state = section.getBlockState(x, ly, z);
+					} else {
+						state = chunk.getBlockState(pos.set(bx + x, by + ly, bz + z));
+					}
+					int idx = x | (z << 4);
+					solid[layer][idx] = state.isSolidRender();
+					open[layer][idx] = !state.blocksMotion() && state.getFluidState().isEmpty();
+				}
+			}
+		}
 		int[] floors = new int[16];
 		int[] halls = new int[16];
 		int[] columns = new int[16];
-		for (int y = by; y < by + 16; y++) {
+		for (int ly = 0; ly < 16; ly++) {
 			java.util.Arrays.fill(columns, 0);
 			for (int z = 0; z < 16; z++) {
 				int floor = 0, hall = 0;
 				for (int x = 0; x < 16; x++) {
-					int px = bx + x, pz = bz + z;
-					if (!solid(chunk, pos.set(px, y - 1, pz)) || !open(chunk, pos.set(px, y, pz))
-							|| !open(chunk, pos.set(px, y + 1, pz))) continue;
-					if (solid(chunk, pos.set(px, y + 2, pz))) {
-						if (z > 0 && z < 15 && wall(chunk, pos, px, y, pz - 1) && wall(chunk, pos, px, y, pz + 1)) {
-							hall |= 1 << x;
-						}
-						if (x > 0 && x < 15 && wall(chunk, pos, px - 1, y, pz) && wall(chunk, pos, px + 1, y, pz)) {
-							columns[x] |= 1 << z;
-						}
-					} else if (open(chunk, pos.set(px, y + 2, pz)) && solid(chunk, pos.set(px, y + 3, pz))) {
+					int idx = x | (z << 4);
+					if (!solid[ly][idx] || !open[ly + 1][idx] || !open[ly + 2][idx]) {
+						continue;
+					}
+					boolean ceil2 = solid[ly + 3][idx];
+					if (ceil2 || (open[ly + 3][idx] && solid[ly + 4][idx])) {
 						floor |= 1 << x;
+					}
+					if (ceil2) {
+						if (z > 0 && z < 15) {
+							int a = x | ((z - 1) << 4);
+							int b = x | ((z + 1) << 4);
+							if (wallAt(solid, ly, a) && wallAt(solid, ly, b)) {
+								hall |= 1 << x;
+							}
+						}
+						if (x > 0 && x < 15) {
+							int a = (x - 1) | (z << 4);
+							int b = (x + 1) | (z << 4);
+							if (wallAt(solid, ly, a) && wallAt(solid, ly, b)) {
+								columns[x] |= 1 << z;
+							}
+						}
 					}
 				}
 				halls[z] = hall;
 				floors[z] = floor;
-				if (z >= 3) {
-					int x = runStart(floor & floors[z - 1] & floors[z - 2] & floors[z - 3], 4);
-					if (x < 16) {
-						hits.put(Clue.ROOM, List.of(new AABB(bx + x, y, bz + z - 3, bx + x + 4, y + 3, bz + z + 1)));
-						return;
-					}
-				}
+			}
+			AABB room = findRoom(floors, open, ly, bx, by, bz);
+			if (room != null) {
+				hits.put(Clue.ROOM, List.of(room));
+				return;
 			}
 			for (int i = 0; i < 16; i++) {
-				int x = runStart(halls[i], 7), z = runStart(columns[i], 7);
-				if (x < 16 || z < 16) {
-					hits.put(Clue.TUNNEL, List.of(x < 16
-							? new AABB(bx + x, y, bz + i, bx + x + 7, y + 2, bz + i + 1)
-							: new AABB(bx + i, y, bz + z, bx + i + 1, y + 2, bz + z + 7)));
+				int x = runStart(halls[i], 7);
+				int z = runStart(columns[i], 7);
+				if (x <= 9) {
+					hits.put(Clue.TUNNEL, List.of(new AABB(
+							bx + x, by + ly, bz + i, bx + x + 7, by + ly + 2, bz + i + 1)));
+					return;
+				}
+				if (z <= 9) {
+					hits.put(Clue.TUNNEL, List.of(new AABB(
+							bx + i, by + ly, bz + z, bx + i + 1, by + ly + 2, bz + z + 7)));
 					return;
 				}
 			}
 		}
 	}
 
+	private static boolean wallAt(boolean[][] solid, int ly, int idx) {
+		return solid[ly + 1][idx] && solid[ly + 2][idx];
+	}
+
+	/**
+	 * Finds one connected flat-floored room at least 4x4 blocks across whose outer
+	 * boundary is mostly closed (walls, furniture or doors). Natural cave floors
+	 * usually open onto air on several sides, so they fail the 80% closure check.
+	 */
+	private static AABB findRoom(int[] floors, boolean[][] open,
+								 int ly, int bx, int by, int bz) {
+		boolean[] flat = new boolean[256];
+		for (int z = 0; z < 16; z++) {
+			int bits = floors[z];
+			while (bits != 0) {
+				int x = Integer.numberOfTrailingZeros(bits);
+				flat[x | (z << 4)] = true;
+				bits &= bits - 1;
+			}
+		}
+		boolean[] seen = new boolean[256];
+		int[] queue = new int[256];
+		for (int start = 0; start < 256; start++) {
+			if (!flat[start] || seen[start]) {
+				continue;
+			}
+			int head = 0, tail = 0;
+			queue[tail++] = start;
+			seen[start] = true;
+			int count = 0, minX = 15, maxX = 0, minZ = 15, maxZ = 0;
+			while (head < tail) {
+				int cur = queue[head++];
+				int cx = cur & 15;
+				int cz = cur >> 4;
+				count++;
+				if (cx < minX) minX = cx;
+				if (cx > maxX) maxX = cx;
+				if (cz < minZ) minZ = cz;
+				if (cz > maxZ) maxZ = cz;
+				if (cx > 0) {
+					int n = cur - 1;
+					if (flat[n] && !seen[n]) {
+						seen[n] = true;
+						queue[tail++] = n;
+					}
+				}
+				if (cx < 15) {
+					int n = cur + 1;
+					if (flat[n] && !seen[n]) {
+						seen[n] = true;
+						queue[tail++] = n;
+					}
+				}
+				if (cz > 0) {
+					int n = cur - 16;
+					if (flat[n] && !seen[n]) {
+						seen[n] = true;
+						queue[tail++] = n;
+					}
+				}
+				if (cz < 15) {
+					int n = cur + 16;
+					if (flat[n] && !seen[n]) {
+						seen[n] = true;
+						queue[tail++] = n;
+					}
+				}
+			}
+			int width = maxX - minX + 1;
+			int height = maxZ - minZ + 1;
+			if (width < 4 || height < 4 || count < 16) {
+				continue;
+			}
+			int boundary = 0, closed = 0;
+			for (int i = 0; i < count; i++) {
+				int cur = queue[i];
+				int cx = cur & 15;
+				int cz = cur >> 4;
+				if (cx > 0 && !flat[cur - 1]) {
+					boundary++;
+					if (!open[ly + 1][cur - 1]) closed++;
+				}
+				if (cx < 15 && !flat[cur + 1]) {
+					boundary++;
+					if (!open[ly + 1][cur + 1]) closed++;
+				}
+				if (cz > 0 && !flat[cur - 16]) {
+					boundary++;
+					if (!open[ly + 1][cur - 16]) closed++;
+				}
+				if (cz < 15 && !flat[cur + 16]) {
+					boundary++;
+					if (!open[ly + 1][cur + 16]) closed++;
+				}
+			}
+			if (boundary == 0 || closed * 100 < boundary * 80) {
+				continue;
+			}
+			int center = ((minX + maxX) / 2) | (((minZ + maxZ) / 2) << 4);
+			int heightBlocks = open[ly + 3][center] ? 3 : 2;
+			return new AABB(bx + minX, by + ly, bz + minZ,
+					bx + maxX + 1, by + ly + heightBlocks, bz + maxZ + 1);
+		}
+		return null;
+	}
+
 	private static int runStart(int bits, int length) {
 		int starts = bits;
 		for (int n = 1; n < length && starts != 0; n++) starts &= bits >>> n;
 		return Integer.numberOfTrailingZeros(starts);
-	}
-
-	private static boolean wall(LevelChunk chunk, BlockPos.MutableBlockPos pos, int x, int y, int z) {
-		return solid(chunk, pos.set(x, y, z)) && solid(chunk, pos.set(x, y + 1, z));
-	}
-
-	private static boolean open(LevelChunk chunk, BlockPos pos) {
-		BlockState state = chunk.getBlockState(pos);
-		return !state.blocksMotion() && state.getFluidState().isEmpty(); // torches and rails are fine
-	}
-
-	private static boolean solid(LevelChunk chunk, BlockPos pos) {
-		return chunk.getBlockState(pos).isSolidRender();
 	}
 
 	// ---- Scoring ----
@@ -379,10 +510,11 @@ public final class BaseFinder {
 				&& !counts.containsKey(Clue.BEACON) && !counts.containsKey(Clue.CONDUIT)) return null;
 		double total = points.values().stream().mapToDouble(Double::doubleValue).sum();
 		// A fitted room provides stronger evidence than a passage next to a lone chest.
+		// Keeps small 4x4 interiors (room + 2 chests + 3 workstations + crafting table) above threshold.
 		if (!natural && furnishings >= 3 && (counts.containsKey(Clue.ROOM) || counts.containsKey(Clue.TUNNEL))
 				&& (chests >= 2 || counts.containsKey(Clue.BARREL) || redstone >= 3)
 				&& (counts.containsKey(Clue.WORKSTATION) || counts.containsKey(Clue.ENCHANTING))) {
-			total += 5;
+			total += 6;
 		}
 		double threshold = Math.max(Settings.baseMinScore, 16.0);
 		if (strong) {
@@ -495,14 +627,15 @@ public final class BaseFinder {
 			case "brewing_stand" -> Clue.BREWING;
 			case "chest", "trapped_chest" -> Clue.CHEST;
 			case "barrel" -> Clue.BARREL;
-			case "furnace", "blast_furnace", "smoker", "lectern", "crafting_table" -> Clue.UTILITY;
+			case "furnace", "blast_furnace", "smoker", "crafting_table",
+					"cauldron", "water_cauldron", "lava_cauldron", "powder_snow_cauldron" -> Clue.UTILITY;
 			case "smithing_table", "grindstone", "stonecutter", "loom", "cartography_table",
-					"fletching_table" -> Clue.WORKSTATION;
+					"fletching_table", "lectern" -> Clue.WORKSTATION;
 			case "composter", "beehive" -> Clue.FARM;
 			// Wild bee nests generate on trees and don't reliably indicate a build.
 			case "bee_nest" -> null;
 			case "respawn_anchor" -> Clue.RESPAWN_ANCHOR;
-			case "netherite_block", "diamond_block", "emerald_block" -> Clue.VALUABLE;
+			case "netherite_block", "diamond_block", "emerald_block", "lodestone" -> Clue.VALUABLE;
 			case "observer", "slime_block", "honey_block" -> Clue.MACHINE;
 			case "scaffolding" -> Clue.SCAFFOLDING;
 			case "powered_rail", "activator_rail", "detector_rail" -> Clue.POWERED_RAIL;
@@ -514,7 +647,7 @@ public final class BaseFinder {
 			case "rail" -> Clue.RAIL;
 			// Dungeons, mineshafts, villages, trial chambers, ancient cities, strongholds and bastions
 			case "spawner", "cobweb", "bell", "trial_spawner", "vault", "sculk_shrieker",
-					"end_portal_frame", "gilded_blackstone" -> Clue.NATURAL;
+					"sculk_catalyst", "sculk_sensor", "end_portal_frame", "gilded_blackstone" -> Clue.NATURAL;
 			default -> null;
 		};
 	}
