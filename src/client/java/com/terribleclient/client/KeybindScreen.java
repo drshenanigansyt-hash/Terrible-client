@@ -163,6 +163,7 @@ public class KeybindScreen extends Screen {
 		if (capturing != null) {
 			if (e.button() >= 0) {
 				capturing.setKey(InputConstants.Type.MOUSE.getOrCreate(e.button()));
+				KeyMapping.resetMapping();
 				this.minecraft.options.save();
 				capturing = null;
 			}
@@ -211,6 +212,8 @@ public class KeybindScreen extends Screen {
 				key = InputConstants.Type.KEYSYM.getOrCreate(e.key());
 			}
 			capturing.setKey(key);
+			// setKey only updates the field; rebuild KeyMapping.MAP so clicks reach this binding.
+			KeyMapping.resetMapping();
 			this.minecraft.options.save();
 			capturing = null;
 			return true;
