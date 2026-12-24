@@ -41,11 +41,11 @@ public class ClickGuiScreen extends Screen {
 	private static final int SWATCH_STEP = 17;
 
 	private enum Kind {
-		HEADER, TOGGLE, SLIDER, COLOR
+		HEADER, TOGGLE, SLIDER, COLOR, BUTTON
 	}
 
 	private enum Icon {
-		PLAYER, CHEST, RADAR, CAMERA
+		PLAYER, CHEST, RADAR, CAMERA, BLOCKS
 	}
 
 	private static final class Row {
@@ -60,6 +60,7 @@ public class ClickGuiScreen extends Screen {
 		String suffix = "";
 		IntSupplier colorGet;
 		Consumer<Integer> colorSet;
+		Runnable action;
 		// Animation state: displayed value (0..1) and hover highlight (0..1)
 		float shown;
 		float hover;
@@ -100,6 +101,12 @@ public class ClickGuiScreen extends Screen {
 			return r;
 		}
 
+		static Row button(String label, Runnable action) {
+			Row r = new Row(Kind.BUTTON, label);
+			r.action = action;
+			return r;
+		}
+
 		float target() {
 			return switch (kind) {
 				case TOGGLE -> boolGet.getAsBoolean() ? 1f : 0f;
@@ -114,6 +121,7 @@ public class ClickGuiScreen extends Screen {
 				case TOGGLE -> 23;
 				case SLIDER -> 32;
 				case COLOR -> 38;
+				case BUTTON -> 26;
 			};
 		}
 	}
@@ -249,7 +257,40 @@ public class ClickGuiScreen extends Screen {
 						List.of(
 								Row.header("Movement"),
 								Row.slider("Speed", () -> Settings.freecamSpeed,
-										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))));
+										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))),
+				new Tab("Block ESP", "Highlight any block in the world", 0xFFF59E0B, Icon.BLOCKS,
+						Row.toggle("Enabled", () -> BlockEsp.isEnabled(),
+								v -> {
+									BlockEsp.setEnabled(v);
+									BlockEsp.save();
+								}),
+						List.of(
+								Row.header("Selection"),
+								Row.button("Choose blocks...", () -> {
+									BlockEsp.save();
+									Minecraft.getInstance().setScreen(new BlockEspScreen());
+								}),
+								Row.header("Display"),
+								Row.toggle("Through walls (underground)", () -> BlockEsp.isThroughWalls(),
+										v -> {
+											BlockEsp.setThroughWalls(v);
+											BlockEsp.save();
+										}),
+								Row.toggle("Tracers", () -> BlockEsp.hasTracers(),
+										v -> {
+											BlockEsp.setTracers(v);
+											BlockEsp.save();
+										}),
+								Row.slider("Range", () -> BlockEsp.getRange(),
+										v -> {
+											BlockEsp.setRange(v);
+											BlockEsp.save();
+										}, 8, 128, "m"),
+								Row.color("Colour", () -> BlockEsp.getColor(),
+										v -> {
+											BlockEsp.setColor(v);
+											BlockEsp.save();
+										}))));
 	}
 
 	@Override
@@ -549,6 +590,10 @@ public class ClickGuiScreen extends Screen {
 				}
 				case SLIDER -> slider(g, x + PAD, w - PAD * 2, row);
 				case COLOR -> swatches(g, x + PAD, w - PAD * 2, row);
+				case BUTTON -> {
+					text(g, clip(row.label, w - PAD * 3), x + PAD, 9, Shapes.mix(TEXT, accent, 0.35f));
+					text(g, ">", x + w - PAD - 6, 9, accent);
+				}
 				default -> {
 				}
 			}
@@ -648,6 +693,11 @@ public class ClickGuiScreen extends Screen {
 				Shapes.outline(g, cx - 5, cy - 3.25f, 10, 7.5f, 2, 1, c);
 				Shapes.ring(g, cx, cy + 0.5f, 2, 1, c);
 			}
+			case BLOCKS -> {
+				Shapes.outline(g, cx - 4.5f, cy - 4.5f, 9, 9, 1.5f, 1, c);
+				Shapes.rect(g, cx - 0.5f, cy - 4.5f, 1, 9, 0, c);
+				Shapes.rect(g, cx - 4.5f, cy - 0.5f, 9, 1, 0, c);
+			}
 		}
 	}
 
@@ -698,6 +748,12 @@ public class ClickGuiScreen extends Screen {
 					row.colorSet.accept(Settings.PALETTE[i]);
 					Settings.save();
 					click(1.1f);
+				}
+			}
+			case BUTTON -> {
+				click(1.1f);
+				if (row.action != null) {
+					row.action.run();
 				}
 			}
 			default -> {
