@@ -28,11 +28,13 @@ import com.terribleclient.TerribleClient;
 public class DetectorClient implements ClientModInitializer {
 	private static KeyMapping spawnerKey;
 	private static KeyMapping structureKey;
+	private static KeyMapping entityKey;
 
 	@Override
 	public void onInitializeClient() {
 		SpawnerEsp.load();
 		StructureEsp.load();
+		EntityEsp.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("detectors"));
 		spawnerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -42,6 +44,11 @@ public class DetectorClient implements ClientModInitializer {
 				category));
 		structureKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.structure_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		entityKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.entity_esp",
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_UNKNOWN,
 				category));
@@ -55,12 +62,17 @@ public class DetectorClient implements ClientModInitializer {
 				StructureEsp.setEnabled(!StructureEsp.enabled);
 				StructureEsp.save();
 			}
+			while (entityKey.consumeClick()) {
+				EntityEsp.setEnabled(!EntityEsp.enabled);
+				EntityEsp.save();
+			}
 			SpawnerEsp.tick(client);
 			StructureEsp.tick(client);
+			EntityEsp.tick(client);
 		});
 
 		WorldRenderEvents.END_MAIN.register(context -> {
-			if (!SpawnerEsp.enabled && !StructureEsp.enabled) {
+			if (!SpawnerEsp.enabled && !StructureEsp.enabled && !EntityEsp.enabled) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -88,6 +100,12 @@ public class DetectorClient implements ClientModInitializer {
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							() -> StructureEsp.enabled = false);
 				}
+				if (EntityEsp.enabled) {
+					safe("entity lines", () -> EntityEsp.renderLines(
+							source.getBuffer(EntityEsp.throughWalls
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							() -> EntityEsp.enabled = false);
+				}
 				if (SpawnerEsp.enabled && SpawnerEsp.names) {
 					safe("spawner labels", () -> SpawnerEsp.renderLabels(mc, pose, source),
 							() -> SpawnerEsp.names = false);
@@ -95,6 +113,10 @@ public class DetectorClient implements ClientModInitializer {
 				if (StructureEsp.enabled && StructureEsp.names) {
 					safe("structure labels", () -> StructureEsp.renderLabels(mc, pose, source),
 							() -> StructureEsp.names = false);
+				}
+				if (EntityEsp.enabled && EntityEsp.names) {
+					safe("entity labels", () -> EntityEsp.renderLabels(mc, pose, source),
+							() -> EntityEsp.names = false);
 				}
 			} finally {
 				pose.popPose();
