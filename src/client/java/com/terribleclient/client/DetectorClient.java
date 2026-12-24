@@ -32,12 +32,14 @@ public class DetectorClient implements ClientModInitializer {
 	private static KeyMapping spawnerKey;
 	private static KeyMapping structureKey;
 	private static KeyMapping entityKey;
+	private static KeyMapping trailKey;
 
 	@Override
 	public void onInitializeClient() {
 		SpawnerEsp.load();
 		StructureEsp.load();
 		EntityEsp.load();
+		PlayerTrail.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("detectors"));
 		spawnerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -52,6 +54,11 @@ public class DetectorClient implements ClientModInitializer {
 				category));
 		entityKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.entity_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		trailKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.player_trail",
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_UNKNOWN,
 				category));
@@ -75,13 +82,20 @@ public class DetectorClient implements ClientModInitializer {
 				EntityEsp.save();
 				notifyToggle("Entity ESP", on);
 			}
+			while (trailKey.consumeClick()) {
+				boolean on = !PlayerTrail.enabled;
+				PlayerTrail.setEnabled(on);
+				PlayerTrail.save();
+				notifyToggle("Player Trails", on);
+			}
 			SpawnerEsp.tick(client);
 			StructureEsp.tick(client);
 			EntityEsp.tick(client);
+			PlayerTrail.tick(client);
 		});
 
 		WorldRenderEvents.END_MAIN.register(context -> {
-			if (!SpawnerEsp.enabled && !StructureEsp.enabled && !EntityEsp.enabled) {
+			if (!SpawnerEsp.enabled && !StructureEsp.enabled && !EntityEsp.enabled && !PlayerTrail.enabled) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -115,6 +129,12 @@ public class DetectorClient implements ClientModInitializer {
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							() -> EntityEsp.enabled = false);
 				}
+				if (PlayerTrail.enabled) {
+					safe("player trail lines", () -> PlayerTrail.renderLines(
+							source.getBuffer(PlayerTrail.throughWalls
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							() -> PlayerTrail.enabled = false);
+				}
 				if (SpawnerEsp.enabled && SpawnerEsp.names) {
 					safe("spawner labels", () -> SpawnerEsp.renderLabels(mc, pose, source),
 							() -> SpawnerEsp.names = false);
@@ -127,6 +147,10 @@ public class DetectorClient implements ClientModInitializer {
 					safe("entity labels", () -> EntityEsp.renderLabels(mc, pose, source),
 							() -> EntityEsp.names = false);
 				}
+				if (PlayerTrail.enabled && PlayerTrail.labels) {
+					safe("player trail labels", () -> PlayerTrail.renderLabels(mc, pose, source),
+							() -> PlayerTrail.labels = false);
+				}
 			} finally {
 				pose.popPose();
 				if (source instanceof MultiBufferSource.BufferSource buffers) {
@@ -138,7 +162,7 @@ public class DetectorClient implements ClientModInitializer {
 
 	/** Detector module toggle keys shown in the in-menu Keybind Editor. */
 	static List<KeyMapping> moduleKeys() {
-		return List.of(spawnerKey, structureKey, entityKey);
+		return List.of(spawnerKey, structureKey, entityKey, trailKey);
 	}
 
 	/** Brief action-bar message so a hotkey toggle is visible without opening the menu. */

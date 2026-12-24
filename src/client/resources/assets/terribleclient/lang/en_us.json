@@ -9,6 +9,7 @@
 	"key.terribleclient.structure_esp": "Toggle Structure Detector",
 	"key.category.terribleclient.detectors": "Terrible Client Detectors",
 	"key.terribleclient.entity_esp": "Toggle Entity ESP",
+	"key.terribleclient.player_trail": "Toggle Player Trails",
 	"key.terribleclient.toggle_block_esp": "Toggle Block ESP",
 	"key.terribleclient.toggle_containers": "Toggle Container ESP",
 	"key.terribleclient.toggle_base_finder": "Toggle Base Finder",
