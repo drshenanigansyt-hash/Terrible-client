@@ -47,7 +47,7 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE
+		PLAYER, ENTITY, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE
 	}
 
 	/** Sidebar groups. Pages must be listed in this order in buildTabs(). */
@@ -239,6 +239,19 @@ public class ClickGuiScreen extends Screen {
 								Row.header("Movement"),
 								Row.slider("Speed", () -> Settings.freecamSpeed,
 										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))),
+				new Tab(Category.PLAYERS, "Entity ESP", "Highlight mobs and creatures", 0xFFA3E635, Icon.ENTITY,
+						Row.toggle("Enabled", () -> EntityEsp.enabled, EntityEsp::setEnabled),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> EntityEsp.boxes, v -> EntityEsp.boxes = v),
+								Row.toggle("Tracers", () -> EntityEsp.tracers, v -> EntityEsp.tracers = v),
+								Row.toggle("Name tags", () -> EntityEsp.names, v -> EntityEsp.names = v),
+								Row.header("Visibility"),
+								Row.toggle("Through walls (underground)", () -> EntityEsp.throughWalls,
+										v -> EntityEsp.throughWalls = v),
+								Row.slider("Range", () -> EntityEsp.range, v -> EntityEsp.range = v, 16, 128, "m"),
+								Row.header("Colour"),
+								Row.color("Colour", () -> EntityEsp.color, v -> EntityEsp.color = v))),
 				new Tab(Category.WORLD, "Containers", "Highlight nearby storage", 0xFF38BDF8, Icon.CHEST,
 						Row.toggle("Enabled", () -> Settings.containerEsp, v -> Settings.containerEsp = v),
 						List.of(
@@ -829,6 +842,12 @@ public class ClickGuiScreen extends Screen {
 				Shapes.rect(g, cx + 2.5f, cy - 2, 1.5f, 5, 0, c);
 				Shapes.rect(g, cx - 5, cy + 3.5f, 10, 1.5f, 0.5f, c);
 			}
+			case ENTITY -> {
+				Shapes.outline(g, cx - 4.5f, cy - 4.5f, 9, 9, 2, 1, c);
+				Shapes.circle(g, cx - 1.75f, cy - 1, 1, c);
+				Shapes.circle(g, cx + 1.75f, cy - 1, 1, c);
+				Shapes.rect(g, cx - 2, cy + 1.5f, 4, 1, 0, c);
+			}
 		}
 	}
 
@@ -895,6 +914,7 @@ public class ClickGuiScreen extends Screen {
 	private static void save() {
 		SpawnerEsp.save();
 		StructureEsp.save();
+		EntityEsp.save();
 		Settings.save();
 		BlockEsp.save();
 	}
