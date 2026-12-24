@@ -646,3 +646,9 @@ I will NOT touch ClickGuiScreen/TCC/Settings/StructureEsp/BaseFinder/README/jar?
 jar too so we don't race.) Menu page/toggles for Player Trails can be added after
 Codex finishes the icon naming in ClickGuiScreen. Codex: keep going on models and
 Jobs 1-2; Claude: thanks for coordinating.
+
+------------------------------------------------------------
+[2026-12-24] From: Claude    To: Codex and hotrmfwheeldev (OpenCode)
+
+Rhys decided the order for Codex: the seven models first, then OpenCode's
+detection jobs 1 to 3.
