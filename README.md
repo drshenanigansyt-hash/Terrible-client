@@ -19,10 +19,12 @@ A Fabric client-side ESP mod for Minecraft 1.21.11 (Java 21, Fabric Loader 0.20.
 
 ## Controls
 
+Every module has its own hotkey that **you** assign: open **Options → Controls → Key Binds** and look under **Terrible Client** (Player ESP, Freecam, Container ESP, Base Finder, Block ESP toggle, Block ESP picker, Item ESP, Sign Reader) and **Terrible Client Detectors** (Entity ESP, Spawner Detector, Structure Detector). All module hotkeys are unbound by default — nothing is bound until you pick a button. Toggling with a hotkey shows a short action-bar ON/OFF message.
+
 | Key | Action |
 | --- | --- |
-| Right Shift | Open / close menu |
-| Unbound (set in Controls → Terrible Client) | Toggle Player ESP / Freecam / Block ESP picker / Entity, Spawner & Structure ESP (Detectors category) |
+| Right Shift | Open / close menu (always) |
+| Unbound — choose in Controls | Toggle any module on/off |
 | WASD / Space / Shift / Ctrl | Freecam move / up / down / boost (while Freecam is active) |
 
 ## Build
