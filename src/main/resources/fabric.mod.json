@@ -17,7 +17,8 @@
 			"com.terribleclient.TerribleClient"
 		],
 		"client": [
-			"com.terribleclient.client.TerribleClientClient"
+			"com.terribleclient.client.TerribleClientClient",
+			"com.terribleclient.client.DetectorClient"
 		]
 	},
 	"depends": {
