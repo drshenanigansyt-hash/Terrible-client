@@ -2,7 +2,6 @@ package com.terribleclient.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -60,7 +59,7 @@ public class DetectorClient implements ClientModInitializer {
 			StructureEsp.tick(client);
 		});
 
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> {
+		WorldRenderEvents.END_MAIN.register(context -> {
 			if (!SpawnerEsp.enabled && !StructureEsp.enabled) {
 				return;
 			}
@@ -68,10 +67,11 @@ public class DetectorClient implements ClientModInitializer {
 			if (mc.level == null || mc.player == null) {
 				return;
 			}
-			PoseStack ctxPose = context.matrices();
-			MultiBufferSource ctxSource = context.consumers();
-			final PoseStack pose = ctxPose != null ? ctxPose : new PoseStack();
-			final MultiBufferSource source = ctxSource != null ? ctxSource : mc.renderBuffers().bufferSource();
+			PoseStack pose = context.matrices();
+			if (pose == null) {
+				return; // Fabric has no matrices yet on the first frame after launch
+			}
+			MultiBufferSource source = context.consumers();
 			Vec3 cam = mc.gameRenderer.getMainCamera().position();
 			pose.pushPose();
 			pose.translate(-cam.x, -cam.y, -cam.z);
@@ -98,6 +98,9 @@ public class DetectorClient implements ClientModInitializer {
 				}
 			} finally {
 				pose.popPose();
+				if (source instanceof MultiBufferSource.BufferSource buffers) {
+					buffers.endBatch();
+				}
 			}
 		});
 	}

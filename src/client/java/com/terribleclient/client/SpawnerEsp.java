@@ -9,15 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
-import org.joml.Quaternionf;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -240,19 +237,8 @@ public final class SpawnerEsp {
 			AABB box = target.box();
 			double cx = (box.minX + box.maxX) / 2.0;
 			double cz = (box.minZ + box.maxZ) / 2.0;
-			drawBillboardText(mc, pose, source, target.label(), cx, box.maxY + 0.3, cz);
+			TerribleClientClient.drawLabel(mc, pose, source, List.of(target.label()), cx, box.maxY + 0.3, cz);
 		}
-	}
-
-	private static void drawBillboardText(Minecraft mc, PoseStack pose, MultiBufferSource source,
-										  String text, double x, double y, double z) {
-		pose.pushPose();
-		pose.translate(x, y, z);
-		pose.mulPose(mc.gameRenderer.getMainCamera().rotation().conjugate(new Quaternionf()));
-		pose.last().pose().scale(-0.035f, -0.035f, 0.035f);
-		mc.font.drawInBatch(text, -mc.font.width(text) / 2f, 0, -1, true,
-				pose.last().pose(), source, Font.DisplayMode.SEE_THROUGH, 0xB0000000, 15728880);
-		pose.popPose();
 	}
 
 	private static void line(VertexConsumer buf, PoseStack pose,

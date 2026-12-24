@@ -34,7 +34,9 @@ public class ClickGuiScreen extends Screen {
 	private static final int MUTED = 0xFF98A1B3;
 
 	private static final int HERO_H = 50;
-	private static final int NAV_TOP = 44;
+	private static final int NAV_TOP = 42;
+	private static final int NAV_H = 22;
+	private static final int CATEGORY_H = 16;
 	private static final int PAD = 10;
 	private static final int SWITCH_W = 26;
 	private static final int SWITCH_H = 14;
@@ -45,7 +47,18 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN
+		PLAYER, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE
+	}
+
+	/** Sidebar groups. Pages must be listed in this order in buildTabs(). */
+	private enum Category {
+		PLAYERS("Players"), WORLD("World"), BASE_HUNTING("Base hunting");
+
+		final String label;
+
+		Category(String label) {
+			this.label = label;
+		}
 	}
 
 	private static final class Row {
@@ -130,6 +143,7 @@ public class ClickGuiScreen extends Screen {
 
 	/** One sidebar page: a master switch plus its option rows. */
 	private static final class Tab {
+		final Category category;
 		final String name;
 		final String description;
 		final int accent;
@@ -138,7 +152,8 @@ public class ClickGuiScreen extends Screen {
 		final List<Row> rows;
 		float hover;
 
-		Tab(String name, String description, int accent, Icon icon, Row master, List<Row> rows) {
+		Tab(Category category, String name, String description, int accent, Icon icon, Row master, List<Row> rows) {
+			this.category = category;
 			this.name = name;
 			this.description = description;
 			this.accent = accent;
@@ -162,7 +177,6 @@ public class ClickGuiScreen extends Screen {
 	private int panelW;
 	private int panelH;
 	private int sidebarW;
-	private int navH;
 	private boolean placed;
 	private boolean draggingPanel;
 	private double grabX;
@@ -175,7 +189,9 @@ public class ClickGuiScreen extends Screen {
 	private long lastFrame;
 	private float open;
 	private float page;
-	private float navY = active;
+	private float navY = navOffset(active);
+	private float navScroll;
+	private int navScrollTarget;
 	private float scroll;
 	private int scrollTarget;
 	private int accent = tabs.get(active).accent;
@@ -188,7 +204,7 @@ public class ClickGuiScreen extends Screen {
 
 	private static List<Tab> buildTabs() {
 		return List.of(
-				new Tab("Player ESP", "See players through walls", 0xFFFF6B6B, Icon.PLAYER,
+				new Tab(Category.PLAYERS, "Player ESP", "See players through walls", 0xFFFF6B6B, Icon.PLAYER,
 						Row.toggle("Enabled", () -> Settings.playerEsp, v -> Settings.playerEsp = v),
 						List.of(
 								Row.header("Display"),
@@ -216,7 +232,14 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.playerDistanceColors = v),
 								Row.color("When distance colours off", () -> Settings.playerColor,
 										v -> Settings.playerColor = v))),
-				new Tab("Containers", "Highlight nearby storage", 0xFF38BDF8, Icon.CHEST,
+				new Tab(Category.PLAYERS, "Freecam", "Fly the camera on its own", 0xFF4ADE9C, Icon.CAMERA,
+						Row.toggle("Enabled", () -> Settings.freecam,
+								v -> Freecam.setActive(Minecraft.getInstance(), v)),
+						List.of(
+								Row.header("Movement"),
+								Row.slider("Speed", () -> Settings.freecamSpeed,
+										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))),
+				new Tab(Category.WORLD, "Containers", "Highlight nearby storage", 0xFF38BDF8, Icon.CHEST,
 						Row.toggle("Enabled", () -> Settings.containerEsp, v -> Settings.containerEsp = v),
 						List.of(
 								Row.header("Display"),
@@ -247,7 +270,60 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.showFurnaces = v),
 								Row.toggle("Brewing stands", () -> Settings.showBrewingStands,
 										v -> Settings.showBrewingStands = v))),
-				new Tab("Base Finder", "Score signs of player bases", 0xFFB47CFF, Icon.RADAR,
+				new Tab(Category.WORLD, "Block ESP", "Highlight any block in the world", 0xFFF59E0B, Icon.BLOCKS,
+						Row.toggle("Enabled", BlockEsp::isEnabled, BlockEsp::setEnabled),
+						List.of(
+								Row.header("Selection"),
+								Row.button("Choose blocks", () -> BlockEsp.selectedCount() + " selected", () -> {
+									Minecraft mc = Minecraft.getInstance();
+									mc.setScreen(new BlockEspScreen(mc.screen));
+								}),
+								Row.header("Display"),
+								Row.toggle("Through walls (underground)", BlockEsp::isThroughWalls,
+										BlockEsp::setThroughWalls),
+								Row.toggle("Tracers", BlockEsp::hasTracers, BlockEsp::setTracers),
+								Row.slider("Range", BlockEsp::getRange, BlockEsp::setRange, 8, 128, "m"),
+								Row.color("Colour", BlockEsp::getColor, BlockEsp::setColor))),
+				new Tab(Category.WORLD, "Item ESP", "Highlight dropped items", 0xFFFFC857, Icon.ITEM,
+						Row.toggle("Enabled", () -> Settings.itemEsp, v -> Settings.itemEsp = v),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> Settings.itemBox, v -> Settings.itemBox = v),
+								Row.toggle("Tracers", () -> Settings.itemTracers, v -> Settings.itemTracers = v),
+								Row.toggle("Name tags", () -> Settings.itemNames, v -> Settings.itemNames = v),
+								Row.header("Visibility"),
+								Row.toggle("Through walls (underground)", () -> Settings.itemThroughWalls,
+										v -> Settings.itemThroughWalls = v),
+								Row.slider("Range", () -> Settings.itemRange, v -> Settings.itemRange = v, 8, 128, "m"),
+								Row.header("Colour"),
+								Row.color("Colour", () -> Settings.itemColor, v -> Settings.itemColor = v))),
+				new Tab(Category.WORLD, "Spawners", "Find mob and trial spawners", 0xFFFF8A3D, Icon.SPAWNER,
+						Row.toggle("Enabled", () -> SpawnerEsp.enabled, SpawnerEsp::setEnabled),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> SpawnerEsp.boxes, v -> SpawnerEsp.boxes = v),
+								Row.toggle("Tracers", () -> SpawnerEsp.tracers, v -> SpawnerEsp.tracers = v),
+								Row.toggle("Name tags", () -> SpawnerEsp.names, v -> SpawnerEsp.names = v),
+								Row.header("Visibility"),
+								Row.toggle("Through walls (underground)", () -> SpawnerEsp.throughWalls,
+										v -> SpawnerEsp.throughWalls = v),
+								Row.slider("Range", () -> SpawnerEsp.range, v -> SpawnerEsp.range = v, 16, 128, "m"),
+								Row.header("Colour"),
+								Row.color("Colour", () -> SpawnerEsp.color, v -> SpawnerEsp.color = v))),
+				new Tab(Category.WORLD, "Structures", "Find villages, cities and more", 0xFFFF6CE6, Icon.STRUCTURE,
+						Row.toggle("Enabled", () -> StructureEsp.enabled, StructureEsp::setEnabled),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Boxes", () -> StructureEsp.boxes, v -> StructureEsp.boxes = v),
+								Row.toggle("Tracers", () -> StructureEsp.tracers, v -> StructureEsp.tracers = v),
+								Row.toggle("Name tags", () -> StructureEsp.names, v -> StructureEsp.names = v),
+								Row.header("Visibility"),
+								Row.toggle("Through walls (underground)", () -> StructureEsp.throughWalls,
+										v -> StructureEsp.throughWalls = v),
+								Row.slider("Range", () -> StructureEsp.range, v -> StructureEsp.range = v, 2, 24, " chunks"),
+								Row.header("Colour"),
+								Row.color("Colour", () -> StructureEsp.color, v -> StructureEsp.color = v))),
+				new Tab(Category.BASE_HUNTING, "Base Finder", "Score signs of player bases", 0xFFB47CFF, Icon.RADAR,
 						Row.toggle("Enabled", () -> Settings.baseFinder, v -> Settings.baseFinder = v),
 						List.of(
 								Row.header("Detection"),
@@ -270,41 +346,7 @@ public class ClickGuiScreen extends Screen {
 										v -> Settings.baseThroughWalls = v),
 								Row.color("Colour", () -> Settings.baseColor,
 										v -> Settings.baseColor = v))),
-				new Tab("Freecam", "Fly the camera on its own", 0xFF4ADE9C, Icon.CAMERA,
-						Row.toggle("Enabled", () -> Settings.freecam,
-								v -> Freecam.setActive(Minecraft.getInstance(), v)),
-						List.of(
-								Row.header("Movement"),
-								Row.slider("Speed", () -> Settings.freecamSpeed,
-										v -> Settings.freecamSpeed = v, 5, 120, "m/s"))),
-				new Tab("Block ESP", "Highlight any block in the world", 0xFFF59E0B, Icon.BLOCKS,
-						Row.toggle("Enabled", BlockEsp::isEnabled, BlockEsp::setEnabled),
-						List.of(
-								Row.header("Selection"),
-								Row.button("Choose blocks", () -> BlockEsp.selectedCount() + " selected", () -> {
-									Minecraft mc = Minecraft.getInstance();
-									mc.setScreen(new BlockEspScreen(mc.screen));
-								}),
-								Row.header("Display"),
-								Row.toggle("Through walls (underground)", BlockEsp::isThroughWalls,
-										BlockEsp::setThroughWalls),
-								Row.toggle("Tracers", BlockEsp::hasTracers, BlockEsp::setTracers),
-								Row.slider("Range", BlockEsp::getRange, BlockEsp::setRange, 8, 128, "m"),
-								Row.color("Colour", BlockEsp::getColor, BlockEsp::setColor))),
-				new Tab("Item ESP", "Highlight dropped items", 0xFFFFC857, Icon.ITEM,
-						Row.toggle("Enabled", () -> Settings.itemEsp, v -> Settings.itemEsp = v),
-						List.of(
-								Row.header("Display"),
-								Row.toggle("Boxes", () -> Settings.itemBox, v -> Settings.itemBox = v),
-								Row.toggle("Tracers", () -> Settings.itemTracers, v -> Settings.itemTracers = v),
-								Row.toggle("Name tags", () -> Settings.itemNames, v -> Settings.itemNames = v),
-								Row.header("Visibility"),
-								Row.toggle("Through walls (underground)", () -> Settings.itemThroughWalls,
-										v -> Settings.itemThroughWalls = v),
-								Row.slider("Range", () -> Settings.itemRange, v -> Settings.itemRange = v, 8, 128, "m"),
-								Row.header("Colour"),
-								Row.color("Colour", () -> Settings.itemColor, v -> Settings.itemColor = v))),
-				new Tab("Sign Reader", "Read signs from far away", 0xFFFB7185, Icon.SIGN,
+				new Tab(Category.BASE_HUNTING, "Sign Reader", "Read signs from far away", 0xFFFB7185, Icon.SIGN,
 						Row.toggle("Enabled", () -> Settings.signReader, v -> Settings.signReader = v),
 						List.of(
 								Row.header("Signs"),
@@ -319,8 +361,6 @@ public class ClickGuiScreen extends Screen {
 		panelW = Math.min(440, this.width - 16);
 		panelH = Math.min(300, this.height - 16);
 		sidebarW = panelW < 380 ? 108 : 116;
-		// Entries squeeze together when a small window can't fit them all
-		navH = Math.min(28, (panelH - NAV_TOP - 10) / tabs.size());
 		if (!placed) {
 			panelX = (this.width - panelW) / 2;
 			panelY = (this.height - panelH) / 2;
@@ -328,6 +368,8 @@ public class ClickGuiScreen extends Screen {
 		}
 		movePanel(panelX, panelY);
 		scrollTarget = clamp(scrollTarget, 0, maxScroll());
+		showActiveTab();
+		navScroll = navScrollTarget;
 	}
 
 	@Override
@@ -392,11 +434,41 @@ public class ClickGuiScreen extends Screen {
 		return inside(mx, my, heroSwitchX() - 6, panelY + 12, SWITCH_W + 12, 26);
 	}
 
+	/** Top of a sidebar entry within the unscrolled page list. */
+	private int navOffset(int index) {
+		return index * NAV_H + (tabs.get(index).category.ordinal() + 1) * CATEGORY_H;
+	}
+
+	private int navViewHeight() {
+		return panelH - NAV_TOP - 8;
+	}
+
+	private int maxNavScroll() {
+		return Math.max(0, navOffset(tabs.size() - 1) + NAV_H - navViewHeight());
+	}
+
+	/** Scrolls the sidebar so the open page and the category above it can be seen. */
+	private void showActiveTab() {
+		int top = navOffset(active);
+		int min = top + NAV_H - navViewHeight();
+		navScrollTarget = clamp(clamp(navScrollTarget, min, Math.max(min, top - CATEGORY_H)), 0, maxNavScroll());
+	}
+
+	private boolean overNav(double mx, double my) {
+		return inside(mx, my, panelX + 6, panelY + NAV_TOP, sidebarW - 6, navViewHeight());
+	}
+
 	private int navAt(double mx, double my) {
-		if (!inside(mx, my, panelX + 6, panelY + NAV_TOP, sidebarW - 12, navH * tabs.size())) {
+		if (!overNav(mx, my)) {
 			return -1;
 		}
-		return Math.min(tabs.size() - 1, (int) ((my - panelY - NAV_TOP) / navH));
+		double y = my - panelY - NAV_TOP + navScroll;
+		for (int i = 0; i < tabs.size(); i++) {
+			if (y >= navOffset(i) && y < navOffset(i) + NAV_H) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private Row rowAt(double mx, double my) {
@@ -473,10 +545,11 @@ public class ClickGuiScreen extends Screen {
 
 		open = Math.min(1f, open + dt / 0.22f);
 		page = Math.min(1f, page + dt / 0.35f);
-		navY = approach(navY, active, dt, 18f);
+		navY = approach(navY, navOffset(active), dt, 18f);
+		navScroll = approach(navScroll, navScrollTarget, dt, 20f);
 		scroll = approach(scroll, scrollTarget, dt, 20f);
 		accent = Shapes.mix(accent, tab().accent, 1f - (float) Math.exp(-12f * dt));
-		if (page >= 1f && navY == active) {
+		if (page >= 1f && navY == navOffset(active)) {
 			accent = tab().accent;
 		}
 
@@ -508,34 +581,44 @@ public class ClickGuiScreen extends Screen {
 		text(g, "Terrible", panelX + 36, panelY + 16, TEXT);
 		text(g, "Client", panelX + 36, panelY + 26, MUTED);
 
+		int listTop = panelY + NAV_TOP;
+		int listBottom = listTop + navViewHeight();
+		g.enableScissor(panelX, listTop, panelX + sidebarW, listBottom);
 		// Highlight pill glides between entries
-		float pillY = panelY + NAV_TOP + navY * navH;
-		Shapes.rect(g, panelX + 10, pillY + 2, sidebarW - 14, navH - 4, 6, fade(Shapes.fade(accent, 0.18f)));
-		Shapes.rect(g, panelX + 10, pillY + 8, 2, navH - 16, 1, fade(accent));
+		float listY = listTop - navScroll;
+		float pillY = listY + navY;
+		Shapes.rect(g, panelX + 10, pillY + 1, sidebarW - 14, NAV_H - 2, 6, fade(Shapes.fade(accent, 0.18f)));
+		Shapes.rect(g, panelX + 10, pillY + 6, 2, NAV_H - 12, 1, fade(accent));
 
 		for (int i = 0; i < tabs.size(); i++) {
 			Tab t = tabs.get(i);
-			int y = panelY + NAV_TOP + i * navH;
-			float selected = Math.max(0f, 1f - Math.abs(navY - i));
+			int y = Math.round(listY + navOffset(i));
+			if (i == 0 || tabs.get(i - 1).category != t.category) {
+				text(g, t.category.label, panelX + 14, y - 11, Shapes.fade(MUTED, 0.7f));
+			}
+			float selected = Math.max(0f, 1f - Math.abs(navY - navOffset(i)) / NAV_H);
 			if (t.hover > 0 && i != active) {
-				Shapes.rect(g, panelX + 10, y + 2, sidebarW - 14, navH - 4, 6,
+				Shapes.rect(g, panelX + 10, y + 1, sidebarW - 14, NAV_H - 2, 6,
 						fade(Shapes.fade(0x12FFFFFF, t.hover)));
 			}
 			float lit = Math.max(selected, t.hover * 0.6f);
-			icon(g, t.icon, panelX + 23, y + navH / 2f, Shapes.mix(MUTED, t.accent, lit));
-			text(g, t.name, panelX + 33, y + navH / 2 - 4, Shapes.mix(MUTED, TEXT, lit));
+			icon(g, t.icon, panelX + 23, y + NAV_H / 2f, Shapes.mix(MUTED, t.accent, lit));
+			text(g, t.name, panelX + 33, y + NAV_H / 2 - 4, Shapes.mix(MUTED, TEXT, lit));
 			// Dot marks features that are switched on
 			if (t.master.shown > 0.01f) {
 				float dx = panelX + sidebarW - 10;
-				float dy = y + navH / 2f;
+				float dy = y + NAV_H / 2f;
 				Shapes.glow(g, dx - 1, dy - 1, 2, 2, 1, 4, fade(Shapes.fade(t.accent, 0.5f * t.master.shown)));
 				Shapes.circle(g, dx, dy, 1.75f * t.master.shown, fade(t.accent));
 			}
 		}
+		g.disableScissor();
 
-		// Small windows need the whole sidebar for the page list
-		if (NAV_TOP + navH * tabs.size() <= panelH - 24) {
-			text(g, "Esc to close", panelX + 14, panelY + panelH - 20, Shapes.fade(MUTED, 0.75f));
+		if (maxNavScroll() > 0) {
+			float track = navViewHeight();
+			float thumb = track * track / (track + maxNavScroll());
+			Shapes.rect(g, panelX + sidebarW - 3, listTop + (track - thumb) * navScroll / maxNavScroll(),
+					1.5f, thumb, 0.75f, fade(0x40FFFFFF));
 		}
 	}
 
@@ -735,6 +818,17 @@ public class ClickGuiScreen extends Screen {
 				Shapes.rect(g, cx - 2.5f, cy - 1.75f, 5, 1, 0, c);
 				Shapes.rect(g, cx - 0.5f, cy + 2, 1, 3, 0, c);
 			}
+			case SPAWNER -> {
+				Shapes.outline(g, cx - 4.5f, cy - 4.5f, 9, 9, 1.5f, 1, c);
+				Shapes.rect(g, cx - 2, cy - 2, 4, 4, 1, c);
+			}
+			case STRUCTURE -> {
+				Shapes.rect(g, cx - 5, cy - 4.5f, 10, 1.5f, 0.5f, c);
+				Shapes.rect(g, cx - 4, cy - 2, 1.5f, 5, 0, c);
+				Shapes.rect(g, cx - 0.75f, cy - 2, 1.5f, 5, 0, c);
+				Shapes.rect(g, cx + 2.5f, cy - 2, 1.5f, 5, 0, c);
+				Shapes.rect(g, cx - 5, cy + 3.5f, 10, 1.5f, 0.5f, c);
+			}
 		}
 	}
 
@@ -755,6 +849,7 @@ public class ClickGuiScreen extends Screen {
 				page = 0f;
 				scroll = 0f;
 				scrollTarget = 0;
+				showActiveTab();
 				click(1.0f);
 			}
 			return true;
@@ -798,6 +893,8 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private static void save() {
+		SpawnerEsp.save();
+		StructureEsp.save();
 		Settings.save();
 		BlockEsp.save();
 	}
@@ -839,6 +936,10 @@ public class ClickGuiScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (overNav(mouseX, mouseY)) {
+			navScrollTarget = clamp(navScrollTarget - (int) Math.round(scrollY * NAV_H), 0, maxNavScroll());
+			return true;
+		}
 		scrollTarget = clamp(scrollTarget - (int) Math.round(scrollY * 28), 0, maxScroll());
 		return true;
 	}
