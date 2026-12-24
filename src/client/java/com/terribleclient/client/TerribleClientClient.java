@@ -331,13 +331,22 @@ public class TerribleClientClient implements ClientModInitializer {
 		void run(AbstractClientPlayer player, double dist);
 	}
 
+	/** Horizontal-only range: surface players see players down at bedrock alike. */
+	private static boolean inPlayerRange(Minecraft mc, AbstractClientPlayer player) {
+		Vec3 a = mc.player.position();
+		Vec3 b = player.position();
+		double dx = a.x - b.x;
+		double dz = a.z - b.z;
+		return dx * dx + dz * dz <= Settings.playerRange * Settings.playerRange;
+	}
+
 	private static void eachPlayer(Minecraft mc, PlayerAction action) {
 		for (AbstractClientPlayer player : mc.level.players()) {
 			if (player == mc.player || !player.isAlive()) {
 				continue;
 			}
 			double dist = player.distanceTo(mc.player);
-			if (dist <= Settings.playerRange) {
+			if (inPlayerRange(mc, player)) {
 				action.run(player, dist);
 			}
 		}
@@ -524,7 +533,7 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (player == mc.player || !player.isAlive()) {
 				continue;
 			}
-			if (player.distanceTo(mc.player) <= Settings.playerRange) {
+			if (inPlayerRange(mc, player)) {
 				// Don't track (and later clear) glow the server itself applied
 				if (!glowing.contains(player) && player.hasGlowingTag()) {
 					continue;
