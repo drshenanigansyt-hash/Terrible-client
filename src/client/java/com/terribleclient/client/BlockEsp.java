@@ -58,7 +58,7 @@ public final class BlockEsp {
 	private static boolean enabled = false;
 	private static boolean throughWalls = true;
 	private static boolean tracers = true;
-	private static double range = 48.0;
+	private static double range = 96.0;
 	private static int color = 0x46E646;
 
 	private static int scanTick;
@@ -88,7 +88,11 @@ public final class BlockEsp {
 		enabled = parseBool(p, "blockEsp.enabled", enabled);
 		throughWalls = parseBool(p, "blockEsp.throughWalls", throughWalls);
 		tracers = parseBool(p, "blockEsp.tracers", tracers);
-		range = sanitizeRange(parseDouble(p, "blockEsp.range", range), 48.0, 8.0, 128.0);
+		int version = parseInt(p, "blockEsp.version", 1);
+		range = sanitizeRange(parseDouble(p, "blockEsp.range", range), 96.0, 8.0, 256.0);
+		if (version < 2) {
+			range = Math.max(range, 96.0);
+		}
 		color = parseInt(p, "blockEsp.color", color) & 0xFFFFFF;
 		selectedIds.clear();
 		String raw = p.getProperty("blockEsp.blocks", "");
@@ -111,6 +115,7 @@ public final class BlockEsp {
 		p.setProperty("blockEsp.throughWalls", Boolean.toString(throughWalls));
 		p.setProperty("blockEsp.tracers", Boolean.toString(tracers));
 		p.setProperty("blockEsp.range", Double.toString(range));
+		p.setProperty("blockEsp.version", "2");
 		p.setProperty("blockEsp.color", Integer.toString(color));
 		StringBuilder sb = new StringBuilder();
 		for (Identifier id : selectedIds) {
@@ -196,7 +201,7 @@ public final class BlockEsp {
 	}
 
 	public static void setRange(double value) {
-		double next = sanitizeRange(value, 48.0, 8.0, 128.0);
+		double next = sanitizeRange(value, 96.0, 8.0, 256.0);
 		if (next != range) {
 			range = next;
 			rescanSoon();

@@ -56,7 +56,7 @@ public final class Settings {
 	public static boolean playerNames = true;
 	public static boolean playerDistanceColors = true;
 	public static boolean playerThroughWalls = true;
-	public static double playerRange = 120.0;
+	public static double playerRange = 256.0;
 	public static int playerColor = 0xFF3C3C;
 	public static boolean playerHealthBar = true;
 	public static boolean playerHealthColors = false;
@@ -67,7 +67,7 @@ public final class Settings {
 	public static boolean containerBox = true;
 	public static boolean containerTracers = false;
 	public static boolean containerThroughWalls = true;
-	public static double containerRange = 64.0;
+	public static double containerRange = 128.0;
 	public static int containerColor = 0x28C8FF;
 
 	public static boolean showChests = true;
@@ -85,13 +85,13 @@ public final class Settings {
 	public static boolean itemTracers = true;
 	public static boolean itemNames = true;
 	public static boolean itemThroughWalls = true;
-	public static double itemRange = 48.0;
+	public static double itemRange = 128.0;
 	public static int itemColor = 0xFFE650;
 
 	// ---- Base Finder ----
 	public static boolean baseFinder = false;
 	public static boolean baseThroughWalls = true;
-	public static double baseRange = 96.0;
+	public static double baseRange = 256.0;
 	public static double baseMinScore = 16.0;
 	public static int baseColor = 0xB45CFF;
 	public static boolean baseShowBlocks = true;
@@ -184,16 +184,25 @@ public final class Settings {
 		freecamSpeed = dbl(p, "freecam.speed", freecamSpeed);
 		uiSounds = bool(p, "ui.sounds", uiSounds);
 
+		// v2: bump old saved ranges to more generous defaults
+		int configVersion = integer(p, "settings.version", 1);
+		if (configVersion < 2) {
+			playerRange = Math.max(playerRange, 256.0);
+			containerRange = Math.max(containerRange, 128.0);
+			baseRange = Math.max(baseRange, 256.0);
+			itemRange = Math.max(itemRange, 128.0);
+		}
+
 		// Sanitize hand-edited config values
-		playerRange = sanitizeRange(playerRange, 120.0, 16.0, 256.0);
-		containerRange = sanitizeRange(containerRange, 64.0, 8.0, 256.0);
-		baseRange = sanitizeRange(baseRange, 96.0, 32.0, 256.0);
-		baseMinScore = sanitizeRange(baseMinScore, 12.0, 4.0, 60.0);
+		playerRange = sanitizeRange(playerRange, 256.0, 16.0, 512.0);
+		containerRange = sanitizeRange(containerRange, 128.0, 8.0, 512.0);
+		baseRange = sanitizeRange(baseRange, 256.0, 32.0, 512.0);
+		baseMinScore = sanitizeRange(baseMinScore, 16.0, 16.0, 60.0);
 		signRange = sanitizeRange(signRange, 64.0, 8.0, 256.0);
 		playerColor &= 0xFFFFFF;
 		containerColor &= 0xFFFFFF;
 		baseColor &= 0xFFFFFF;
-		itemRange = sanitizeRange(itemRange, 48.0, 8.0, 128.0);
+		itemRange = sanitizeRange(itemRange, 128.0, 8.0, 256.0);
 		itemColor &= 0xFFFFFF;
 		freecamSpeed = sanitizeRange(freecamSpeed, 25.0, 5.0, 120.0);
 		baseMinScore = Math.max(16.0, baseMinScore);
@@ -263,6 +272,7 @@ public final class Settings {
 		p.setProperty("freecam.enabled", Boolean.toString(freecam));
 		p.setProperty("freecam.speed", Double.toString(freecamSpeed));
 		p.setProperty("ui.sounds", Boolean.toString(uiSounds));
+		p.setProperty("settings.version", "2");
 
 		try (OutputStream out = Files.newOutputStream(file())) {
 			p.store(out, "TerribleClient settings (edited via the Right Shift menu)");
