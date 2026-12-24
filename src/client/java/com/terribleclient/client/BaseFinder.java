@@ -45,7 +45,7 @@ public final class BaseFinder {
 		SHULKER("shulkers", Group.STORAGE, 8, 16, false),
 		BEACON("beacon", Group.STORAGE, 12, 2, false),
 		CONDUIT("conduit", Group.STORAGE, 10, 2, false),
-		ENDER_CHEST("ender chest", Group.STORAGE, 5, 4, false),
+		ENDER_CHEST("ender chest", Group.STORAGE, 2, 6, false),
 		ENCHANTING("enchanting", Group.STORAGE, 5, 2, false),
 		CRAFTER("crafters", Group.STORAGE, 4, 8, false),
 		JUKEBOX("jukebox", Group.STORAGE, 4, 2, false),
@@ -63,7 +63,7 @@ public final class BaseFinder {
 		POWERED_RAIL("powered rails", Group.PLAYER_MADE, 1, 8, false),
 		PORTAL("nether portal", Group.PLAYER_MADE, 1, 6, false),
 		CONCRETE("concrete", Group.PLAYER_MADE, 0.5, 16, false),
-		REDSTONE("redstone", Group.PLAYER_MADE, 0.5, 12, true),
+		REDSTONE("redstone", Group.PLAYER_MADE, 0.5, 24, true),
 		RAIL("rails", Group.PLAYER_MADE, 0.25, 16, true),
 
 		TUNNEL("tunnel", Group.TUNNEL, 6, 2, false),
@@ -304,26 +304,53 @@ public final class BaseFinder {
 	private static Site score(List<Evidence> group) {
 		boolean natural = group.stream().anyMatch(e -> e.clue() == Clue.NATURAL);
 		Map<Clue, Double> points = new EnumMap<>(Clue.class);
+		Map<Clue, Integer> counts = new EnumMap<>(Clue.class);
 		List<AABB> boxes = new ArrayList<>();
 		List<AABB> blocks = new ArrayList<>();
 		for (Evidence e : group) {
 			if (e.clue() == Clue.NATURAL) {
 				continue;
 			}
+			counts.merge(e.clue(), e.count(), Integer::sum);
 			points.merge(e.clue(), e.points() * (natural && e.clue().common ? COMMON_NEAR_NATURAL : 1), Double::sum);
 			boxes.add(e.box());
 			blocks.addAll(e.blocks());
 		}
+		int chests = counts.getOrDefault(Clue.CHEST, 0);
+		int redstone = counts.getOrDefault(Clue.REDSTONE, 0)
+				+ counts.getOrDefault(Clue.MACHINE, 0)
+				+ counts.getOrDefault(Clue.POWERED_RAIL, 0)
+				+ counts.getOrDefault(Clue.HOPPER, 0)
+				+ counts.getOrDefault(Clue.CRAFTER, 0);
+		// Small storage (one ender chest, a few chests) must not count as a base.
+		// Real bases show up from bulk chests (6+) or lots of redstone (> 8), unless
+		// we are standing in a natural structure whose loot explains the storage.
+		boolean chestBase = !natural && chests >= 6;
+		boolean redstoneBase = !natural && redstone > 8;
+		boolean strong = chestBase || redstoneBase;
 		double total = points.values().stream().mapToDouble(Double::doubleValue).sum();
-		if (total < Settings.baseMinScore) {
+		double threshold = Math.max(Settings.baseMinScore, 16.0);
+		if (strong) {
+			total = Math.max(total, threshold + 4.0);
+		}
+		if (total < threshold) {
 			return null;
 		}
-		String reasons = points.entrySet().stream()
+		List<String> reasons = new ArrayList<>();
+		if (chestBase) {
+			reasons.add("chests x" + chests);
+		}
+		if (redstoneBase) {
+			reasons.add("redstone x" + redstone);
+		}
+		points.entrySet().stream()
 				.sorted(Map.Entry.<Clue, Double>comparingByValue().reversed())
-				.limit(3)
-				.map(e -> e.getKey().label)
-				.reduce((a, b) -> a + ", " + b).orElse("");
-		return new Site(union(boxes).inflate(0.6), blocks, (int) Math.round(total), reasons);
+				.forEach(e -> {
+					if (reasons.size() < 3) {
+						reasons.add(e.getKey().label);
+					}
+				});
+		return new Site(union(boxes).inflate(0.6), blocks, (int) Math.round(total), String.join(", ", reasons));
 	}
 
 	private static void alertNewSites(Vec3 player) {
@@ -412,14 +439,17 @@ public final class BaseFinder {
 			case "brewing_stand" -> Clue.BREWING;
 			case "chest", "trapped_chest" -> Clue.CHEST;
 			case "barrel" -> Clue.BARREL;
-			case "furnace", "blast_furnace", "smoker", "dispenser", "dropper", "lectern" -> Clue.UTILITY;
+			case "furnace", "blast_furnace", "smoker", "lectern" -> Clue.UTILITY;
 			case "respawn_anchor" -> Clue.RESPAWN_ANCHOR;
 			case "netherite_block", "diamond_block", "emerald_block" -> Clue.VALUABLE;
 			case "observer", "slime_block", "honey_block" -> Clue.MACHINE;
 			case "scaffolding" -> Clue.SCAFFOLDING;
 			case "powered_rail", "activator_rail", "detector_rail" -> Clue.POWERED_RAIL;
 			case "nether_portal" -> Clue.PORTAL;
-			case "repeater", "comparator", "piston", "sticky_piston", "redstone_lamp" -> Clue.REDSTONE;
+			case "redstone_wire", "redstone_torch", "redstone_wall_torch", "redstone_block",
+					"repeater", "comparator", "piston", "sticky_piston", "redstone_lamp", "target",
+					"daylight_detector", "tripwire_hook", "lever", "note_block", "dispenser", "dropper"
+					-> Clue.REDSTONE;
 			case "rail" -> Clue.RAIL;
 			// Dungeons, mineshafts, villages, trial chambers, ancient cities, strongholds and bastions
 			case "spawner", "cobweb", "bell", "trial_spawner", "vault", "sculk_shrieker",
