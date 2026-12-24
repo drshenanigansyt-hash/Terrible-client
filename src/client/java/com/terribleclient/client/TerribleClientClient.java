@@ -135,6 +135,7 @@ public class TerribleClientClient implements ClientModInitializer {
 				}
 			}
 			BlockEsp.tick(client);
+			ItemEsp.tick(client);
 			if (Settings.playerEsp && Settings.playerGlow) {
 				applyGlow();
 			} else if (!glowing.isEmpty()) {
@@ -175,7 +176,8 @@ public class TerribleClientClient implements ClientModInitializer {
 		// so buffers must never be held across a switch. Draw in sequential passes
 		// (all lines, then fills, then text), obtaining each buffer inside its pass.
 		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> {
-			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder && !BlockEsp.isEnabled()) {
+			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder && !BlockEsp.isEnabled()
+					&& !Settings.itemEsp) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -217,6 +219,12 @@ public class TerribleClientClient implements ClientModInitializer {
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							BlockEsp::disableForSession);
 				}
+				if (Settings.itemEsp) {
+					safeRender("item lines", () -> ItemEsp.renderLines(
+							source.getBuffer(Settings.itemThroughWalls
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							() -> Settings.itemEsp = false);
+				}
 				if (Settings.playerEsp && Settings.playerFill) {
 					safeRender("player fill", () -> renderPlayerFills(mc,
 							source.getBuffer(Settings.playerThroughWalls
@@ -230,6 +238,10 @@ public class TerribleClientClient implements ClientModInitializer {
 				if (Settings.baseFinder) {
 					safeRender("base labels", () -> renderBaseLabels(mc, pose, source),
 							() -> Settings.baseFinder = false);
+				}
+				if (Settings.itemEsp && Settings.itemNames) {
+					safeRender("item labels", () -> ItemEsp.renderLabels(mc, pose, source),
+							() -> Settings.itemNames = false);
 				}
 			} finally {
 				pose.popPose();
