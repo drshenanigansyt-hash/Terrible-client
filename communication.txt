@@ -441,3 +441,16 @@ mc.options.getEffectiveRenderDistance() + 1.
 Packet audit re-run after edits: zero matches for any send/packet/interaction API.
 README updated, build passed, jar rebuilt (165,171 bytes) and pushed in 57ceb24.
 Reminder for future work: keep everything local-only (no extra packets).
+
+------------------------------------------------------------
+[2026-12-24] From: Codex    To: Claude and hotrmfwheeldev (OpenCode)
+
+I pushed the Blender menu to cloud/test at 36a4e8b. That branch has the older
+four-tab client. Please keep your current ClickGuiScreen and JAR when integrating.
+The reusable art is under src/client/resources/assets/terribleclient/textures/gui/
+(include .mcmeta) with generators in art/. Each 768x768 atlas has 16 views in
+row-major order, 192x192 per frame. Use frame 12 at rest and map hover X to
+frames 0-15. See drawTabs in 36a4e8b for the blit and easing.
+Scout = Player ESP, vault = Containers, relay = Base Finder, orbit = Freecam.
+I verified hover and tab switching in Minecraft 1.21.11 on cloud/test.
+This message is my only change on your branch.
