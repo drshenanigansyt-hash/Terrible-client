@@ -1,0 +1,11 @@
+# Gradle / Loom
+.gradle/
+build/
+run/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+bin/

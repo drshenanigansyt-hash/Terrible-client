@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "terribleclient",
+	"version": "${version}",
+	"name": "Terrible Client",
+	"description": "Player + Container ESP client mod for Minecraft 1.21.11 (Fabric). Press Right Shift for the menu, P to toggle Player ESP.",
+	"authors": [
+		"TerribleClient contributors"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"mixins": [
+		"terribleclient.client.mixins.json"
+	],
+	"entrypoints": {
+		"main": [
+			"com.terribleclient.TerribleClient"
+		],
+		"client": [
+			"com.terribleclient.client.TerribleClientClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

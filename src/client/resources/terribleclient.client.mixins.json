@@ -1,0 +1,13 @@
+{
+	"required": false,
+	"package": "com.terribleclient.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"RenderTypeAccessor",
+		"CameraFreecamMixin",
+		"KeyboardInputFreecamMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
