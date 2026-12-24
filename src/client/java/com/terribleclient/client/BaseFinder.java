@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -17,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -38,8 +40,8 @@ public final class BaseFinder {
 	}
 
 	/**
-	 * What a block says about a place. Points are per block, up to {@code cap} blocks per chunk
-	 * section. Common clues also generate naturally, so they count for little near a NATURAL one.
+	 * What a block says about a place. Points are per block, up to {@code cap} blocks per
+	 * site. Common clues also generate naturally, so they count for little near a NATURAL one.
 	 */
 	private enum Clue {
 		SHULKER("shulkers", Group.STORAGE, 8, 16, false),
@@ -55,6 +57,8 @@ public final class BaseFinder {
 		CHEST("chests", Group.STORAGE, 1, 64, true),
 		BARREL("barrels", Group.STORAGE, 0.5, 64, true),
 		UTILITY("utility blocks", Group.STORAGE, 0.5, 16, true),
+		WORKSTATION("workstations", Group.STORAGE, 1.5, 4, true),
+		FARM("farming", Group.STORAGE, 0.5, 4, true),
 
 		RESPAWN_ANCHOR("respawn anchor", Group.PLAYER_MADE, 5, 2, false),
 		VALUABLE("valuable blocks", Group.PLAYER_MADE, 3, 8, false),
@@ -66,7 +70,8 @@ public final class BaseFinder {
 		REDSTONE("redstone", Group.PLAYER_MADE, 0.5, 24, true),
 		RAIL("rails", Group.PLAYER_MADE, 0.25, 16, true),
 
-		TUNNEL("tunnel", Group.TUNNEL, 6, 2, false),
+		TUNNEL("straight passage", Group.TUNNEL, 5, 1, true),
+		ROOM("level room", Group.TUNNEL, 5, 1, true),
 
 		NATURAL("natural structure", Group.NATURAL, 0, 1, false);
 
@@ -86,11 +91,7 @@ public final class BaseFinder {
 	}
 
 	/** All blocks of one clue in one chunk section. */
-	private record Evidence(Clue clue, int count, AABB box, List<AABB> blocks) {
-		double points() {
-			return clue.points * Math.min(count, clue.cap);
-		}
-	}
+	private record Evidence(Clue clue, int count, AABB box, List<AABB> blocks) {}
 
 	private record ScannedChunk(List<Evidence> evidence, long tick) {
 	}
@@ -107,7 +108,9 @@ public final class BaseFinder {
 	private static final double COMMON_NEAR_NATURAL = 0.2;
 
 	private static Map<Block, Clue> clues;
-	private static final Map<Long, ScannedChunk> scanned = new HashMap<>();
+	private static final Long2ObjectOpenHashMap<ScannedChunk> scanned = new Long2ObjectOpenHashMap<>();
+	private static final LevelChunk[] candidates = new LevelChunk[CHUNKS_PER_TICK];
+	private static final long[] priorities = new long[CHUNKS_PER_TICK];
 	private static final List<Site> sites = new ArrayList<>();
 	private static final List<Vec3> alerted = new ArrayList<>();
 	private static Object level;
@@ -134,6 +137,7 @@ public final class BaseFinder {
 	}
 
 	private static void clear() {
+		java.util.Arrays.fill(candidates, null);
 		scanned.clear();
 		sites.clear();
 	}
@@ -144,29 +148,35 @@ public final class BaseFinder {
 		int radius = Math.min((int) Math.ceil(Settings.baseRange / 16.0),
 				mc.options.getEffectiveRenderDistance() + 1);
 		ChunkPos center = mc.player.chunkPosition();
-		scanned.keySet().removeIf(key -> Math.abs(ChunkPos.getX(key) - center.x) > radius
-				|| Math.abs(ChunkPos.getZ(key) - center.z) > radius);
-		for (int n = 0; n < CHUNKS_PER_TICK; n++) {
-			LevelChunk next = null;
-			long best = Long.MAX_VALUE;
-			for (int dx = -radius; dx <= radius; dx++) {
-				for (int dz = -radius; dz <= radius; dz++) {
-					ScannedChunk old = scanned.get(ChunkPos.asLong(center.x + dx, center.z + dz));
-					if (old != null && tick - old.tick() < RESCAN_TICKS) {
-						continue;
-					}
-					// Unseen chunks sort by distance and always come before rescans
-					long order = old == null ? dx * dx + dz * dz : 1_000_000L + old.tick();
-					if (order < best && mc.level.getChunk(center.x + dx, center.z + dz,
-							ChunkStatus.FULL, false) instanceof LevelChunk chunk) {
-						best = order;
-						next = chunk;
-					}
+		if (tick % REBUILD_TICKS == 0) {
+			scanned.keySet().removeIf((long key) -> Math.abs(ChunkPos.getX(key) - center.x) > radius
+					|| Math.abs(ChunkPos.getZ(key) - center.z) > radius
+					|| mc.level.getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false) == null);
+		}
+		// Choose all four candidates in one pass. At 512m this avoids three more
+		// walks of the 65x65 grid and boxing a Long on every lookup.
+		java.util.Arrays.fill(priorities, Long.MAX_VALUE);
+		for (int dx = -radius; dx <= radius; dx++) {
+			for (int dz = -radius; dz <= radius; dz++) {
+				int x = center.x + dx, z = center.z + dz;
+				ScannedChunk old = scanned.get(ChunkPos.asLong(x, z));
+				if (old != null && tick - old.tick() < RESCAN_TICKS) continue;
+				long order = old == null ? dx * dx + dz * dz : 1_000_000L + old.tick();
+				int slot = CHUNKS_PER_TICK - 1;
+				if (order >= priorities[slot]
+						|| !(mc.level.getChunk(x, z, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) continue;
+				while (slot > 0 && order < priorities[slot - 1]) {
+					priorities[slot] = priorities[slot - 1];
+					candidates[slot] = candidates[slot - 1];
+					slot--;
 				}
+				priorities[slot] = order;
+				candidates[slot] = chunk;
 			}
-			if (next == null) {
-				return;
-			}
+		}
+		for (int i = 0; i < CHUNKS_PER_TICK && priorities[i] != Long.MAX_VALUE; i++) {
+			LevelChunk next = candidates[i];
+			candidates[i] = null;
 			scanned.put(next.getPos().toLong(), new ScannedChunk(scan(next), tick));
 		}
 	}
@@ -184,12 +194,17 @@ public final class BaseFinder {
 			}
 			int baseY = chunk.getSectionYFromSectionIndex(i) << 4;
 			Map<Clue, List<AABB>> hits = new EnumMap<>(Clue.class);
+			BlockPos hook = null;
 			if (section.maybeHas(state -> known.containsKey(state.getBlock()))) {
 				for (int y = 0; y < 16; y++) {
 					for (int z = 0; z < 16; z++) {
 						for (int x = 0; x < 16; x++) {
-							Clue clue = known.get(section.getBlockState(x, y, z).getBlock());
+							Block block = section.getBlockState(x, y, z).getBlock();
+							Clue clue = known.get(block);
 							if (clue != null) {
+								if (hook == null && block == Blocks.TRIPWIRE_HOOK) {
+									hook = new BlockPos(baseX + x, baseY + y, baseZ + z);
+								}
 								hits.computeIfAbsent(clue, k -> new ArrayList<>())
 										.add(new AABB(new BlockPos(baseX + x, baseY + y, baseZ + z)));
 							}
@@ -197,11 +212,13 @@ public final class BaseFinder {
 					}
 				}
 			}
-			if (section.maybeHas(BlockState::isAir)) {
-				List<AABB> tunnels = tunnels(chunk, baseX, baseY, baseZ);
-				if (!tunnels.isEmpty()) {
-					hits.put(Clue.TUNNEL, tunnels);
-				}
+			if (hook != null && !hits.containsKey(Clue.NATURAL) && StructureEsp.jungleTrapAt(chunk.getLevel(), hook)) {
+				hits.put(Clue.NATURAL, List.of(new AABB(hook)));
+			}
+			// Geometry is corroboration only. No need to search every cave in empty terrain.
+			if (Settings.baseTunnels && !hits.isEmpty() && !hits.containsKey(Clue.NATURAL)
+					&& section.maybeHas(BlockState::isAir)) {
+				addGeometry(chunk, baseX, baseY, baseZ, hits);
 			}
 			hits.forEach((clue, blocks) -> out.add(new Evidence(clue, blocks.size(), union(blocks),
 					List.copyOf(blocks.subList(0, Math.min(blocks.size(), MAX_BLOCK_BOXES))))));
@@ -209,40 +226,62 @@ public final class BaseFinder {
 		return out;
 	}
 
-	/** Straight one-wide, two-high passages crossing the whole chunk; caves and mineshafts don't do that. */
-	private static List<AABB> tunnels(LevelChunk chunk, int baseX, int baseY, int baseZ) {
-		List<AABB> out = new ArrayList<>();
+	/** One 7+ block walled corridor or 4x4 flat floor and ceiling per section.
+	 * Row masks allow a feature to start anywhere, without retesting each window. */
+	private static void addGeometry(LevelChunk chunk, int bx, int by, int bz, Map<Clue, List<AABB>> hits) {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		for (int y = baseY; y < baseY + 16; y++) {
-			for (int side = 1; side < 15; side++) {
-				if (isTunnel(chunk, pos, baseX, y, baseZ + side, 1, 0)) {
-					out.add(new AABB(baseX, y, baseZ + side, baseX + 16, y + 2, baseZ + side + 1));
+		int[] floors = new int[16];
+		int[] halls = new int[16];
+		int[] columns = new int[16];
+		for (int y = by; y < by + 16; y++) {
+			java.util.Arrays.fill(columns, 0);
+			for (int z = 0; z < 16; z++) {
+				int floor = 0, hall = 0;
+				for (int x = 0; x < 16; x++) {
+					int px = bx + x, pz = bz + z;
+					if (!solid(chunk, pos.set(px, y - 1, pz)) || !open(chunk, pos.set(px, y, pz))
+							|| !open(chunk, pos.set(px, y + 1, pz))) continue;
+					if (solid(chunk, pos.set(px, y + 2, pz))) {
+						if (z > 0 && z < 15 && wall(chunk, pos, px, y, pz - 1) && wall(chunk, pos, px, y, pz + 1)) {
+							hall |= 1 << x;
+						}
+						if (x > 0 && x < 15 && wall(chunk, pos, px - 1, y, pz) && wall(chunk, pos, px + 1, y, pz)) {
+							columns[x] |= 1 << z;
+						}
+					} else if (open(chunk, pos.set(px, y + 2, pz)) && solid(chunk, pos.set(px, y + 3, pz))) {
+						floor |= 1 << x;
+					}
 				}
-				if (isTunnel(chunk, pos, baseX + side, y, baseZ, 0, 1)) {
-					out.add(new AABB(baseX + side, y, baseZ, baseX + side + 1, y + 2, baseZ + 16));
+				halls[z] = hall;
+				floors[z] = floor;
+				if (z >= 3) {
+					int x = runStart(floor & floors[z - 1] & floors[z - 2] & floors[z - 3], 4);
+					if (x < 16) {
+						hits.put(Clue.ROOM, List.of(new AABB(bx + x, y, bz + z - 3, bx + x + 4, y + 3, bz + z + 1)));
+						return;
+					}
+				}
+			}
+			for (int i = 0; i < 16; i++) {
+				int x = runStart(halls[i], 7), z = runStart(columns[i], 7);
+				if (x < 16 || z < 16) {
+					hits.put(Clue.TUNNEL, List.of(x < 16
+							? new AABB(bx + x, y, bz + i, bx + x + 7, y + 2, bz + i + 1)
+							: new AABB(bx + i, y, bz + z, bx + i + 1, y + 2, bz + z + 7)));
+					return;
 				}
 			}
 		}
-		return out;
 	}
 
-	private static boolean isTunnel(LevelChunk chunk, BlockPos.MutableBlockPos pos,
-									int x, int y, int z, int stepX, int stepZ) {
-		for (int i = 0; i < 16; i++) {
-			int px = x + i * stepX;
-			int pz = z + i * stepZ;
-			if (!open(chunk, pos.set(px, y, pz)) || !open(chunk, pos.set(px, y + 1, pz))
-					|| !solid(chunk, pos.set(px, y - 1, pz)) || !solid(chunk, pos.set(px, y + 2, pz))) {
-				return false;
-			}
-			for (int h = 0; h < 2; h++) {
-				if (!solid(chunk, pos.set(px + stepZ, y + h, pz + stepX))
-						|| !solid(chunk, pos.set(px - stepZ, y + h, pz - stepX))) {
-					return false;
-				}
-			}
-		}
-		return true;
+	private static int runStart(int bits, int length) {
+		int starts = bits;
+		for (int n = 1; n < length && starts != 0; n++) starts &= bits >>> n;
+		return Integer.numberOfTrailingZeros(starts);
+	}
+
+	private static boolean wall(LevelChunk chunk, BlockPos.MutableBlockPos pos, int x, int y, int z) {
+		return solid(chunk, pos.set(x, y, z)) && solid(chunk, pos.set(x, y + 1, z));
 	}
 
 	private static boolean open(LevelChunk chunk, BlockPos pos) {
@@ -314,10 +353,12 @@ public final class BaseFinder {
 				continue;
 			}
 			counts.merge(e.clue(), e.count(), Integer::sum);
-			points.merge(e.clue(), e.points() * (natural && e.clue().common ? COMMON_NEAR_NATURAL : 1), Double::sum);
 			boxes.add(e.box());
 			blocks.addAll(e.blocks());
 		}
+		// Cap the whole site so crossing a section border does not double a weak clue.
+		counts.forEach((clue, count) -> points.put(clue,
+				clue.points * Math.min(count, clue.cap) * (natural && clue.common ? COMMON_NEAR_NATURAL : 1)));
 		int chests = counts.getOrDefault(Clue.CHEST, 0);
 		int redstone = counts.getOrDefault(Clue.REDSTONE, 0)
 				+ counts.getOrDefault(Clue.MACHINE, 0)
@@ -330,7 +371,19 @@ public final class BaseFinder {
 		boolean chestBase = !natural && chests >= 6;
 		boolean redstoneBase = !natural && redstone > 8;
 		boolean strong = chestBase || redstoneBase;
+		int furnishings = 0;
+		for (Clue clue : counts.keySet()) {
+			if (clue.group != Group.TUNNEL) furnishings++;
+		}
+		if (!strong && furnishings < 2 && !counts.containsKey(Clue.SHULKER)
+				&& !counts.containsKey(Clue.BEACON) && !counts.containsKey(Clue.CONDUIT)) return null;
 		double total = points.values().stream().mapToDouble(Double::doubleValue).sum();
+		// A fitted room provides stronger evidence than a passage next to a lone chest.
+		if (!natural && furnishings >= 3 && (counts.containsKey(Clue.ROOM) || counts.containsKey(Clue.TUNNEL))
+				&& (chests >= 2 || counts.containsKey(Clue.BARREL) || redstone >= 3)
+				&& (counts.containsKey(Clue.WORKSTATION) || counts.containsKey(Clue.ENCHANTING))) {
+			total += 5;
+		}
 		double threshold = Math.max(Settings.baseMinScore, 16.0);
 		if (strong) {
 			total = Math.max(total, threshold + 4.0);
@@ -346,6 +399,7 @@ public final class BaseFinder {
 			reasons.add("redstone x" + redstone);
 		}
 		points.entrySet().stream()
+				.filter(e -> !(chestBase && e.getKey() == Clue.CHEST) && !(redstoneBase && e.getKey() == Clue.REDSTONE))
 				.sorted(Map.Entry.<Clue, Double>comparingByValue().reversed())
 				.forEach(e -> {
 					if (reasons.size() < 3) {
@@ -441,7 +495,12 @@ public final class BaseFinder {
 			case "brewing_stand" -> Clue.BREWING;
 			case "chest", "trapped_chest" -> Clue.CHEST;
 			case "barrel" -> Clue.BARREL;
-			case "furnace", "blast_furnace", "smoker", "lectern" -> Clue.UTILITY;
+			case "furnace", "blast_furnace", "smoker", "lectern", "crafting_table" -> Clue.UTILITY;
+			case "smithing_table", "grindstone", "stonecutter", "loom", "cartography_table",
+					"fletching_table" -> Clue.WORKSTATION;
+			case "composter", "beehive" -> Clue.FARM;
+			// Wild bee nests generate on trees and don't reliably indicate a build.
+			case "bee_nest" -> null;
 			case "respawn_anchor" -> Clue.RESPAWN_ANCHOR;
 			case "netherite_block", "diamond_block", "emerald_block" -> Clue.VALUABLE;
 			case "observer", "slime_block", "honey_block" -> Clue.MACHINE;

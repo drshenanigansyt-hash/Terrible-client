@@ -366,6 +366,11 @@ public final class StructureEsp {
 		}
 	}
 
+	/** Temple traps contain enough redstone to trip the base threshold by themselves. */
+	static boolean jungleTrapAt(Level level, BlockPos hook) {
+		return nearby(level, hook, 10).classify("Jungle Temple") != null;
+	}
+
 	private static Palette nearby(Level level, BlockPos center, int radius) {
 		Palette p = new Palette();
 		int x0 = center.getX() - radius, x1 = center.getX() + radius;
