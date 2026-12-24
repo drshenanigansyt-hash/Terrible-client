@@ -112,8 +112,7 @@ public class TerribleClientClient implements ClientModInitializer {
 			boolean rawMenuDown = InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
 			boolean rawMenuPressed = rawMenuDown && !rawMenuKeyWasDown;
 			rawMenuKeyWasDown = rawMenuDown;
-			boolean openMenu = rawMenuPressed
-					&& menuKey.matches(new KeyEvent(GLFW.GLFW_KEY_RIGHT_SHIFT, 0, 0));
+			boolean openMenu = rawMenuPressed;
 			while (menuKey.consumeClick()) {
 				// Closing is handled by ClickGuiScreen: keybinds don't fire while a screen is open
 				openMenu = true;
@@ -238,11 +237,12 @@ public class TerribleClientClient implements ClientModInitializer {
 	}
 
 	static boolean isMenuKey(KeyEvent event) {
-		return menuKey.matches(event);
+		return event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || menuKey.matches(event);
 	}
 
 	static boolean isMenuKeyDown() {
-		return menuKey.isDown();
+		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT)
+				|| menuKey.isDown();
 	}
 
 	/** Keeps the raw Right Shift poll in sync when the menu is closed with that key. */
