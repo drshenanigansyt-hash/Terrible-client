@@ -47,12 +47,12 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private enum Icon {
-		PLAYER, ENTITY, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE
+		PLAYER, ENTITY, CHEST, RADAR, CAMERA, BLOCKS, ITEM, SIGN, SPAWNER, STRUCTURE, SETTINGS
 	}
 
 	/** Sidebar groups. Pages must be listed in this order in buildTabs(). */
 	private enum Category {
-		PLAYERS("Players"), WORLD("World"), BASE_HUNTING("Base hunting");
+		PLAYERS("Players"), WORLD("World"), BASE_HUNTING("Base hunting"), CLIENT("Client");
 
 		final String label;
 
@@ -335,7 +335,20 @@ public class ClickGuiScreen extends Screen {
 										v -> StructureEsp.throughWalls = v),
 								Row.slider("Range", () -> StructureEsp.range, v -> StructureEsp.range = v, 2, 24, " chunks"),
 								Row.header("Colour"),
-								Row.color("Colour", () -> StructureEsp.color, v -> StructureEsp.color = v))),
+								Row.color("Colour", () -> StructureEsp.color, v -> StructureEsp.color = v),
+								Row.header("Structures to find"),
+								Row.toggle("Ancient City", () -> StructureEsp.showAncientCity, v -> StructureEsp.showAncientCity = v),
+								Row.toggle("Trial Chambers", () -> StructureEsp.showTrialChambers, v -> StructureEsp.showTrialChambers = v),
+								Row.toggle("Bastion Remnant", () -> StructureEsp.showBastion, v -> StructureEsp.showBastion = v),
+								Row.toggle("End City", () -> StructureEsp.showEndCity, v -> StructureEsp.showEndCity = v),
+								Row.toggle("Nether Fortress", () -> StructureEsp.showNetherFortress, v -> StructureEsp.showNetherFortress = v),
+								Row.toggle("Ocean Monument", () -> StructureEsp.showOceanMonument, v -> StructureEsp.showOceanMonument = v),
+								Row.toggle("Desert Pyramid", () -> StructureEsp.showDesertPyramid, v -> StructureEsp.showDesertPyramid = v),
+								Row.toggle("Stronghold", () -> StructureEsp.showStronghold, v -> StructureEsp.showStronghold = v),
+								Row.toggle("Woodland Mansion", () -> StructureEsp.showWoodlandMansion, v -> StructureEsp.showWoodlandMansion = v),
+								Row.toggle("Ruined Portal", () -> StructureEsp.showRuinedPortal, v -> StructureEsp.showRuinedPortal = v),
+								Row.toggle("Village", () -> StructureEsp.showVillage, v -> StructureEsp.showVillage = v),
+								Row.toggle("Ruins (suspicious blocks)", () -> StructureEsp.showRuins, v -> StructureEsp.showRuins = v))),
 				new Tab(Category.BASE_HUNTING, "Base Finder", "Score signs of player bases", 0xFFB47CFF, Icon.RADAR,
 						Row.toggle("Enabled", () -> Settings.baseFinder, v -> Settings.baseFinder = v),
 						List.of(
@@ -343,7 +356,7 @@ public class ClickGuiScreen extends Screen {
 								Row.slider("Range", () -> Settings.baseRange,
 										v -> Settings.baseRange = v, 32, 256, "m"),
 								Row.slider("Minimum score", () -> Settings.baseMinScore,
-										v -> Settings.baseMinScore = v, 4, 60, ""),
+										v -> Settings.baseMinScore = v, 16, 60, ""),
 								Row.toggle("Player-made blocks", () -> Settings.basePlayerMade,
 										v -> Settings.basePlayerMade = v),
 								Row.toggle("Dug tunnels", () -> Settings.baseTunnels,
@@ -365,7 +378,21 @@ public class ClickGuiScreen extends Screen {
 								Row.header("Signs"),
 								Row.slider("Range", () -> Settings.signRange, v -> Settings.signRange = v, 8, 256, "m"),
 								Row.toggle("Alerts (chat + sound)", () -> Settings.signAlerts,
-										v -> Settings.signAlerts = v))));
+										v -> Settings.signAlerts = v))),
+				new Tab(Category.CLIENT, "Menu & Config", "Profiles, keybinds and menu options", 0xFF8B9DFF, Icon.SETTINGS,
+						Row.toggle("Click sounds", () -> Settings.uiSounds, v -> Settings.uiSounds = v),
+						List.of(
+								Row.header("Configuration"),
+								Row.button("Config profiles", () -> Profiles.list().size() + " saved", () -> {
+									Minecraft mc = Minecraft.getInstance();
+									mc.setScreen(new ProfilesScreen(mc.screen));
+								}),
+								Row.button("Keybind editor", () -> KeybindScreen.boundCount() + " bound", () -> {
+									Minecraft mc = Minecraft.getInstance();
+									mc.setScreen(new KeybindScreen(mc.screen));
+								}),
+								Row.header("Menu"),
+								Row.toggle("Menu click sounds", () -> Settings.uiSounds, v -> Settings.uiSounds = v))));
 	}
 
 	@Override
@@ -848,6 +875,10 @@ public class ClickGuiScreen extends Screen {
 				Shapes.circle(g, cx + 1.75f, cy - 1, 1, c);
 				Shapes.rect(g, cx - 2, cy + 1.5f, 4, 1, 0, c);
 			}
+			case SETTINGS -> {
+				Shapes.ring(g, cx, cy, 4.5f, 1.1f, c);
+				Shapes.circle(g, cx, cy, 1.7f, c);
+			}
 		}
 	}
 
@@ -927,7 +958,9 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private void click(float pitch) {
-		this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
+		if (Settings.uiSounds) {
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
+		}
 	}
 
 	@Override
