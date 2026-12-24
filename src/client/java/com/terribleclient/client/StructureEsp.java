@@ -51,7 +51,7 @@ public final class StructureEsp {
 	private record Cell(int x, int y, int z) {
 	}
 
-	private static final int MAX_MATCHES = 2048;
+	private static final int MAX_PER_RULE = 1024;
 	private static final int MAX_DISPLAYED = 64;
 	private static final double CLUSTER_RADIUS_SQ = 32.0 * 32.0;
 	private static final List<Match> found = new ArrayList<>();
@@ -226,38 +226,52 @@ public final class StructureEsp {
 		int chunkR = (int) Math.ceil(range);
 		int pcx = mc.player.blockPosition().getX() >> 4;
 		int pcz = mc.player.blockPosition().getZ() >> 4;
-		int total = 0;
-		scan:
+		// Scan nearest chunks first so per-rule budgets favour nearby structures.
+		List<int[]> chunks = new ArrayList<>();
 		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
 			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
-				if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
+				int dx = cx - pcx;
+				int dz = cz - pcz;
+				if (dx * dx + dz * dz <= chunkR * chunkR) {
+					chunks.add(new int[] {cx, cz});
+				}
+			}
+		}
+		chunks.sort(Comparator.comparingInt((int[] c) -> {
+			int dx = c[0] - pcx;
+			int dz = c[1] - pcz;
+			return dx * dx + dz * dz;
+		}));
+		for (int[] coords : chunks) {
+			int cx = coords[0];
+			int cz = coords[1];
+			if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
+				continue;
+			}
+			int baseX = cx << 4;
+			int baseZ = cz << 4;
+			LevelChunkSection[] sections = chunk.getSections();
+			for (int i = 0; i < sections.length; i++) {
+				LevelChunkSection section = sections[i];
+				if (section == null || section.hasOnlyAir()) {
 					continue;
 				}
-				int baseX = cx << 4;
-				int baseZ = cz << 4;
-				LevelChunkSection[] sections = chunk.getSections();
-				for (int i = 0; i < sections.length; i++) {
-					LevelChunkSection section = sections[i];
-					if (section == null || section.hasOnlyAir()) {
-						continue;
-					}
-					if (!section.maybeHas(state -> blockToRule.containsKey(state.getBlock()))) {
-						continue;
-					}
-					int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
-					for (int y = 0; y < 16; y++) {
-						for (int z = 0; z < 16; z++) {
-							for (int x = 0; x < 16; x++) {
-								Rule rule = blockToRule.get(section.getBlockState(x, y, z).getBlock());
-								if (rule == null) {
-									continue;
-								}
-								byRule.computeIfAbsent(rule, k -> new ArrayList<>())
-										.add(new BlockPos(baseX + x, minY + y, baseZ + z));
-								if (++total >= MAX_MATCHES) {
-									break scan;
-								}
+				if (!section.maybeHas(state -> blockToRule.containsKey(state.getBlock()))) {
+					continue;
+				}
+				int minY = mc.level.getSectionYFromSectionIndex(i) << 4;
+				for (int y = 0; y < 16; y++) {
+					for (int z = 0; z < 16; z++) {
+						for (int x = 0; x < 16; x++) {
+							Rule rule = blockToRule.get(section.getBlockState(x, y, z).getBlock());
+							if (rule == null) {
+								continue;
 							}
+							List<BlockPos> list = byRule.computeIfAbsent(rule, k -> new ArrayList<>());
+							if (list.size() >= MAX_PER_RULE) {
+								continue; // capped per rule so one huge structure can't hide the rest
+							}
+							list.add(new BlockPos(baseX + x, minY + y, baseZ + z));
 						}
 					}
 				}
