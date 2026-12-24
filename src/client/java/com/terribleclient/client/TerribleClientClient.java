@@ -1,6 +1,8 @@
 package com.terribleclient.client;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +31,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
@@ -47,6 +50,7 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
@@ -69,14 +73,20 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static int baseScanTick;
 	private static Object lastLevel;
 
-	private record BaseCluster(AABB box, int blocks) {
+	private record BaseCluster(AABB box, int blocks, int storage, int spawners, int distance) {
+	}
+
+	private record BaseBlock(BlockPos pos, boolean storage, boolean spawner) {
 	}
 
 	private record Cell(int x, int y, int z) {
 	}
 
+	private static final int MAX_BASE_BLOCKS = 1024;
+
 	// Detected base clusters (groups of base-type block entities), refreshed periodically
 	private static final List<BaseCluster> bases = new ArrayList<>();
+	private static final List<BlockPos> baseBlocks = new ArrayList<>();
 
 	@Override
 	public void onInitializeClient() {
@@ -146,6 +156,7 @@ public class TerribleClientClient implements ClientModInitializer {
 				lastLevel = client.level;
 				containers.clear();
 				bases.clear();
+				baseBlocks.clear();
 				clearGlow();
 			}
 			if (Settings.containerEsp) {
@@ -168,6 +179,7 @@ public class TerribleClientClient implements ClientModInitializer {
 			} else {
 				baseScanTick = 0;
 				bases.clear();
+				baseBlocks.clear();
 			}
 		});
 
@@ -301,18 +313,56 @@ public class TerribleClientClient implements ClientModInitializer {
 		}
 	}
 
-	private static int playerRgb(double dist) {
+	private static int playerRgb(AbstractClientPlayer player, double dist) {
+		if (Settings.playerHealthColors) {
+			// Low health = red, full health = green
+			float max = Math.max(1f, player.getMaxHealth());
+			float frac = Math.max(0f, Math.min(1f, player.getHealth() / max));
+			int r;
+			int g;
+			if (frac < 0.5f) {
+				float t = frac * 2f;
+				r = 255;
+				g = Math.round(60 + t * 150);
+			} else {
+				float t = (frac - 0.5f) * 2f;
+				r = Math.round(255 - t * 210);
+				g = 230;
+			}
+			return (r << 16) | (g << 8) | 80;
+		}
 		if (!Settings.playerDistanceColors) {
 			return Settings.playerColor;
 		}
-		// Color by distance: red (near) -> orange -> yellow (far)
-		if (dist < 20.0) {
-			return (255 << 16) | (60 << 8) | 60;
+		// Smooth gradient by distance: red (near) -> orange -> yellow (far)
+		double t = Settings.playerRange > 0
+				? Math.max(0.0, Math.min(1.0, dist / Settings.playerRange)) : 0.0;
+		int g2;
+		int b2;
+		if (t < 0.5) {
+			float k = (float) (t * 2.0);
+			g2 = Math.round(60 + k * 100);
+			b2 = Math.round(60 - k * 20);
+		} else {
+			float k = (float) ((t - 0.5) * 2.0);
+			g2 = Math.round(160 + k * 70);
+			b2 = Math.round(40 + k * 40);
 		}
-		if (dist < 50.0) {
-			return (255 << 16) | (160 << 8) | 40;
+		return (255 << 16) | (g2 << 8) | b2;
+	}
+
+	/** Vertical health bar just beside the player box (same line buffer as the box). */
+	private static void drawHealthBar(VertexConsumer buf, PoseStack pose, AABB box, AbstractClientPlayer player) {
+		float max = Math.max(1f, player.getMaxHealth());
+		float frac = Math.max(0f, Math.min(1f, player.getHealth() / max));
+		double x = box.minX - 0.09;
+		double z = box.minZ - 0.09;
+		line(buf, pose, x, box.minY, z, x, box.maxY, z, 30, 30, 30, 210, 4.0f);
+		if (frac > 0.01f) {
+			int color = frac > 0.6f ? 0x46E646 : frac > 0.3f ? 0xFFE650 : 0xFF5050;
+			line(buf, pose, x, box.minY, z, x, box.minY + (box.maxY - box.minY) * frac, z,
+					(color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 255, 4.0f);
 		}
-		return (255 << 16) | (230 << 8) | 80;
 	}
 
 	/** World position just in front of the camera, so tracers start at the crosshair. */
@@ -328,13 +378,16 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static void renderPlayerLines(Minecraft mc, VertexConsumer buf, PoseStack pose) {
 		Vec3 from = tracerStart();
 		eachPlayer(mc, (player, dist) -> {
-			int rgb = playerRgb(dist);
+			int rgb = playerRgb(player, dist);
 			int r = (rgb >> 16) & 0xFF;
 			int g = (rgb >> 8) & 0xFF;
 			int b = rgb & 0xFF;
 			AABB box = playerBox(player);
 			if (Settings.playerBox) {
 				drawBox(buf, pose, box, r, g, b, 255, 3.0f);
+			}
+			if (Settings.playerHealthBar) {
+				drawHealthBar(buf, pose, box, player);
 			}
 			if (Settings.playerTracers) {
 				// Tracer line from the crosshair to the player's feet
@@ -347,7 +400,7 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	private static void renderPlayerFills(Minecraft mc, VertexConsumer buf, PoseStack pose) {
 		eachPlayer(mc, (player, dist) -> {
-			int rgb = playerRgb(dist);
+			int rgb = playerRgb(player, dist);
 			drawFilledBox(buf, pose, playerBox(player),
 					(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 55);
 		});
@@ -359,10 +412,19 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	private static void drawNameTag(Minecraft mc, PoseStack pose, MultiBufferSource source,
 									AbstractClientPlayer player, AABB box, int dist) {
-		String text = player.getName().getString() + " (" + dist + "m) " + Math.round(player.getHealth()) + "hp";
+		StringBuilder text = new StringBuilder();
+		text.append(player.getName().getString())
+				.append(" (").append(dist).append("m) ")
+				.append(Math.round(player.getHealth())).append("hp");
+		if (Settings.playerItems) {
+			ItemStack held = player.getMainHandItem();
+			if (!held.isEmpty()) {
+				text.append(" [").append(held.getHoverName().getString()).append("]");
+			}
+		}
 		double cx = (box.minX + box.maxX) / 2.0;
 		double cz = (box.minZ + box.maxZ) / 2.0;
-		drawBillboardText(mc, pose, source, text, cx, box.maxY + 0.35, cz);
+		drawBillboardText(mc, pose, source, text.toString(), cx, box.maxY + 0.35, cz);
 	}
 
 	private static void drawBillboardText(Minecraft mc, PoseStack pose, MultiBufferSource source,
@@ -383,12 +445,29 @@ public class TerribleClientClient implements ClientModInitializer {
 		for (BaseCluster cluster : bases) {
 			drawBox(buf, pose, cluster.box(), r, g, b, 255, 2.0f);
 		}
+		if (Settings.baseShowBlocks) {
+			for (BlockPos pos : baseBlocks) {
+				drawBox(buf, pose, new AABB(pos).inflate(0.015), r, g, b, 160, 1.25f);
+			}
+		}
 	}
 
 	private static void renderBaseLabels(Minecraft mc, PoseStack pose, MultiBufferSource source) {
+		if (!Settings.baseLabels) {
+			return;
+		}
 		for (BaseCluster cluster : bases) {
 			AABB box = cluster.box();
-			drawBillboardText(mc, pose, source, cluster.blocks() + " base blocks",
+			StringBuilder text = new StringBuilder("Base x").append(cluster.blocks());
+			if (cluster.storage() > 0) {
+				text.append(" | ").append(cluster.storage()).append(" storage");
+			}
+			if (cluster.spawners() > 0) {
+				text.append(" | ").append(cluster.spawners())
+						.append(cluster.spawners() == 1 ? " spawner" : " spawners");
+			}
+			text.append(" | ").append(cluster.distance()).append("m");
+			drawBillboardText(mc, pose, source, text.toString(),
 					(box.minX + box.maxX) / 2.0, box.maxY + 0.4, (box.minZ + box.maxZ) / 2.0);
 		}
 	}
@@ -523,6 +602,9 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	/** Block entities that indicate a player base (storage + utility blocks players place). */
 	private static boolean isBaseBlock(BlockEntity be) {
+		if (be instanceof SpawnerBlockEntity) {
+			return Settings.baseSpawners;
+		}
 		return be instanceof BaseContainerBlockEntity
 				|| be instanceof EnderChestBlockEntity
 				|| be instanceof BedBlockEntity
@@ -534,23 +616,29 @@ public class TerribleClientClient implements ClientModInitializer {
 				|| be instanceof DecoratedPotBlockEntity;
 	}
 
+	private static boolean isBaseStorage(BlockEntity be) {
+		return be instanceof BaseContainerBlockEntity || be instanceof EnderChestBlockEntity;
+	}
+
 	/**
-	 * Finds base clusters: groups of at least baseMinBlocks base-type block
-	 * entities within 16 blocks of each other, in already-loaded chunks.
-	 * Uses a 16-block spatial hash so dense areas (spawn) stay cheap.
+	 * Finds base clusters: connected groups (24-block links) of at least
+	 * baseMinBlocks base-type block entities in already-loaded chunks.
+	 * Uses a BFS over a 16-block spatial hash so clusters never overlap.
 	 */
 	private static void updateBases() {
 		bases.clear();
+		baseBlocks.clear();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) {
 			return;
 		}
 		double rangeSq = Settings.baseRange * Settings.baseRange;
 		Vec3 feet = mc.player.position();
-		List<BlockPos> found = new ArrayList<>();
+		List<BaseBlock> blocks = new ArrayList<>();
 		int chunkR = (int) Math.ceil(Settings.baseRange / 16.0);
 		int pcx = mc.player.blockPosition().getX() >> 4;
 		int pcz = mc.player.blockPosition().getZ() >> 4;
+		scan:
 		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
 			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
 				if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
@@ -565,54 +653,89 @@ public class TerribleClientClient implements ClientModInitializer {
 					double dy = pos.getY() + 0.5 - feet.y;
 					double dz = pos.getZ() + 0.5 - feet.z;
 					if (dx * dx + dy * dy + dz * dz <= rangeSq) {
-						found.add(pos.immutable());
+						blocks.add(new BaseBlock(pos.immutable(), isBaseStorage(be),
+								be instanceof SpawnerBlockEntity));
+						if (blocks.size() >= MAX_BASE_BLOCKS) {
+							break scan;
+						}
 					}
 				}
 			}
 		}
-		if (found.isEmpty()) {
+		if (blocks.isEmpty()) {
 			return;
 		}
-		Map<Cell, List<BlockPos>> grid = new HashMap<>();
-		for (BlockPos pos : found) {
+		Map<Cell, List<Integer>> grid = new HashMap<>();
+		for (int i = 0; i < blocks.size(); i++) {
+			BlockPos pos = blocks.get(i).pos();
 			Cell cell = new Cell(Math.floorDiv(pos.getX(), 16),
 					Math.floorDiv(pos.getY(), 16), Math.floorDiv(pos.getZ(), 16));
-			grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(pos);
+			grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(i);
 		}
 		int min = (int) Settings.baseMinBlocks;
 		double clusterRadiusSq = 24.0 * 24.0;
-		Set<BlockPos> used = new HashSet<>();
-		for (BlockPos seed : found) {
-			if (used.contains(seed)) {
+		boolean[] visited = new boolean[blocks.size()];
+		List<BaseCluster> foundClusters = new ArrayList<>();
+		for (int i = 0; i < blocks.size(); i++) {
+			if (visited[i]) {
 				continue;
 			}
-			List<BlockPos> members = new ArrayList<>();
-			int sx = Math.floorDiv(seed.getX(), 16);
-			int sy = Math.floorDiv(seed.getY(), 16);
-			int sz = Math.floorDiv(seed.getZ(), 16);
-			// +-2 cells so the 24-block radius is covered from any position in a cell
-			for (int dx = -2; dx <= 2; dx++) {
-				for (int dy = -2; dy <= 2; dy++) {
-					for (int dz = -2; dz <= 2; dz++) {
-						for (BlockPos pos : grid.getOrDefault(new Cell(sx + dx, sy + dy, sz + dz), List.of())) {
-							if (!used.contains(pos) && pos.distSqr(seed) <= clusterRadiusSq) {
-								members.add(pos);
+			List<Integer> comp = new ArrayList<>();
+			ArrayDeque<Integer> queue = new ArrayDeque<>();
+			visited[i] = true;
+			queue.add(i);
+			while (!queue.isEmpty()) {
+				int cur = queue.poll();
+				comp.add(cur);
+				BlockPos curPos = blocks.get(cur).pos();
+				int gx = Math.floorDiv(curPos.getX(), 16);
+				int gy = Math.floorDiv(curPos.getY(), 16);
+				int gz = Math.floorDiv(curPos.getZ(), 16);
+				// +-2 cells covers the 24-block link radius from anywhere in a cell
+				for (int dx = -2; dx <= 2; dx++) {
+					for (int dy = -2; dy <= 2; dy++) {
+						for (int dz = -2; dz <= 2; dz++) {
+							for (int next : grid.getOrDefault(new Cell(gx + dx, gy + dy, gz + dz), List.of())) {
+								if (!visited[next] && blocks.get(next).pos().distSqr(curPos) <= clusterRadiusSq) {
+									visited[next] = true;
+									queue.add(next);
+								}
 							}
 						}
 					}
 				}
 			}
-			if (members.size() >= min) {
-				AABB union = new AABB(members.get(0));
-				for (BlockPos pos : members) {
-					union = union.minmax(new AABB(pos));
-					used.add(pos);
+			if (comp.size() < min) {
+				continue;
+			}
+			AABB union = null;
+			int storage = 0;
+			int spawners = 0;
+			for (int ci : comp) {
+				BaseBlock bb = blocks.get(ci);
+				AABB one = new AABB(bb.pos());
+				union = union == null ? one : union.minmax(one);
+				if (bb.storage()) {
+					storage++;
 				}
-				bases.add(new BaseCluster(union.inflate(0.6), members.size()));
-			} else {
-				used.add(seed);
+				if (bb.spawner()) {
+					spawners++;
+				}
+				baseBlocks.add(bb.pos());
+			}
+			if (union != null) {
+				double cx = (union.minX + union.maxX) / 2.0;
+				double cy = (union.minY + union.maxY) / 2.0;
+				double cz = (union.minZ + union.maxZ) / 2.0;
+				int dist = (int) Math.round(Math.sqrt(
+						(cx - feet.x) * (cx - feet.x)
+								+ (cy - feet.y) * (cy - feet.y)
+								+ (cz - feet.z) * (cz - feet.z)));
+				foundClusters.add(new BaseCluster(union.inflate(0.6), comp.size(), storage, spawners, dist));
 			}
 		}
+		foundClusters.sort(Comparator.comparingInt(BaseCluster::distance));
+		bases.addAll(foundClusters);
 	}
 
 	private static void line(VertexConsumer buf, PoseStack pose,
