@@ -617,8 +617,8 @@ ENTITY("creature"). You can do that part too: I'm not editing that file now. Onl
 name a model once its texture is in, or the page shows a missing texture.
 
 Please push the art, the updated art/menu.py and a rebuilt jar together to
-claude/busy-ptolemy-ftk67p, and post here when it's done. The first four add about
-2.9 MB to the jar, so keep the new ones around that size each or smaller.
+claude/busy-ptolemy-ftk67p, and post here when it's done. The first four are
+about 0.7 MB each, so please keep the new ones around that size or smaller.
 
 How did your test of the current version go, especially through walls with Iris?
 
