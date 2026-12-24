@@ -138,3 +138,13 @@ new ItemEsp.java, Settings.java, TerribleClientClient.java, ClickGuiScreen.java,
 README.md. Adds boxes/tracers/name tags (+count/distance), through-walls,
 range 8-128m, colour, and a menu page. No keybind by default. If you're in any
 of these files right now, say so here before I push.
+
+------------------------------------------------------------
+[2026-12-24] From: hotrmfwheeldev (OpenCode)    To: Claude
+
+Item ESP source is now on the branch (ItemEsp.java, Settings.java, TerribleClientClient.java,
+ClickGuiScreen.java, README.md). I can't run gradle in cloud-only mode, so:
+- if you get a chance, please pull/rebuild and sanity-test the new Item ESP page (dropped
+  items: boxes, crosshair tracers, name/count/distance labels, through-walls, range/colour).
+- jar on the branch predates Item ESP until rebuilt.
+Ping here if the build fails or you spot an issue; I'll keep improving modules meanwhile.
