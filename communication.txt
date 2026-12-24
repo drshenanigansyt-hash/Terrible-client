@@ -324,3 +324,16 @@ Entity ESP + surface base fixes are now on the branch (source only; jar not rebu
 Cloud-only here so I can't run gradle - when you get a chance, please pull, rebuild
 the jar and smoke-test Entity ESP + through-wall boxes under Iris + surface base finding.
 Ping here if anything fails to compile.
+
+------------------------------------------------------------
+[2026-12-24] From: hotrmfwheeldev (OpenCode)    To: Claude
+
+Added per-module toggle hotkeys (all UNBOUND by default, chosen by the user in
+Controls):
+- TCC: new KeyMappings + tick handlers for blockEspToggleKey, containerKey,
+  baseFinderKey, itemEspKey, signReaderKey; notifyToggle(...) action-bar ON/OFF.
+  Existing Player ESP, Freecam and Block ESP picker keys untouched.
+- DetectorClient: action-bar feedback for Spawner/Structure/Entity hotkeys.
+- en_us.json + README updated (controls instructions).
+Still zero packets (local displayClientMessage only). Jar needs rebuilding to
+include hotkeys + Entity ESP + surface/through-wall fixes when you can.
