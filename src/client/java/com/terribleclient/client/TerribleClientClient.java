@@ -699,9 +699,8 @@ public class TerribleClientClient implements ClientModInitializer {
 					}
 					BlockPos pos = be.getBlockPos();
 					double dx = pos.getX() + 0.5 - feet.x;
-					double dy = pos.getY() + 0.5 - feet.y;
 					double dz = pos.getZ() + 0.5 - feet.z;
-					if (dx * dx + dy * dy + dz * dz <= rangeSq) {
+					if (dx * dx + dz * dz <= rangeSq) {
 						containers.add(pos.immutable());
 					}
 				}

@@ -62,10 +62,11 @@ public final class ItemEsp {
 			double dx = p.x - center.x;
 			double dy = p.y - center.y;
 			double dz = p.z - center.z;
-			double distSq = dx * dx + dy * dy + dz * dz;
-			if (distSq > rangeSq) {
-				continue;
+			double horizontalSq = dx * dx + dz * dz;
+			if (horizontalSq > rangeSq) {
+				continue; // horizontal range: surface sees drops down to bedrock
 			}
+			double distSq = horizontalSq + dy * dy;
 			ItemStack stack = item.getItem();
 			if (stack.isEmpty()) {
 				continue;

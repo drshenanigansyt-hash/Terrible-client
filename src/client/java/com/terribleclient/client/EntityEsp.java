@@ -169,10 +169,11 @@ public final class EntityEsp {
 			double dx = p.x - center.x;
 			double dy = p.y - center.y;
 			double dz = p.z - center.z;
-			double distSq = dx * dx + dy * dy + dz * dz;
-			if (distSq > rangeSq) {
-				continue;
+			double horizontalSq = dx * dx + dz * dz;
+			if (horizontalSq > rangeSq) {
+				continue; // horizontal range: surface sees mobs down to bedrock
 			}
+			double distSq = horizontalSq + dy * dy;
 			String label = living.getName().getString()
 					+ " (" + (int) Math.round(Math.sqrt(distSq)) + "m) "
 					+ Math.round(living.getHealth()) + "hp";

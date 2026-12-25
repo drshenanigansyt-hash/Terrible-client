@@ -65,10 +65,13 @@ final class SignReader {
 					if (!(be instanceof SignBlockEntity sign)) {
 						continue;
 					}
-					double distSq = Vec3.atCenterOf(sign.getBlockPos()).distanceToSqr(player);
-					if (distSq > Settings.signRange * Settings.signRange) {
-						continue;
+					Vec3 signPos = Vec3.atCenterOf(sign.getBlockPos());
+					double dx = signPos.x - player.x;
+					double dz = signPos.z - player.z;
+					if (dx * dx + dz * dz > Settings.signRange * Settings.signRange) {
+						continue; // horizontal range so deep underground signs still show
 					}
+					double distSq = signPos.distanceToSqr(player);
 					List<String> lines = new ArrayList<>();
 					addLines(lines, sign.getFrontText());
 					addLines(lines, sign.getBackText());

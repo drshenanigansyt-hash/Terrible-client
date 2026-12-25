@@ -184,8 +184,9 @@ public final class SpawnerEsp {
 					double dx = pos.getX() + 0.5 - feet.x;
 					double dy = pos.getY() + 0.5 - feet.y;
 					double dz = pos.getZ() + 0.5 - feet.z;
-					double distSq = dx * dx + dy * dy + dz * dz;
-					if (distSq <= rangeSq) {
+					double horizontalSq = dx * dx + dz * dz;
+					if (horizontalSq <= rangeSq) {
+						double distSq = horizontalSq + dy * dy;
 						targets.add(new Target(new AABB(pos).inflate(0.08),
 								label + " (" + (int) Math.round(Math.sqrt(distSq)) + "m)"));
 						if (targets.size() >= MAX_TARGETS) {

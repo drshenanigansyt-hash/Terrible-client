@@ -357,7 +357,9 @@ public final class BlockEsp {
 					int x = cx << 4;
 					int y = mc.level.getSectionYFromSectionIndex(i) << 4;
 					int z = cz << 4;
-					double distSq = new AABB(x, y, z, x + 16, y + 16, z + 16).distanceToSqr(feet);
+					double hdx = feet.x < x ? x - feet.x : (feet.x > x + 16 ? feet.x - (x + 16) : 0.0);
+					double hdz = feet.z < z ? z - feet.z : (feet.z > z + 16 ? feet.z - (z + 16) : 0.0);
+					double distSq = hdx * hdx + hdz * hdz;
 					if (distSq <= range * range) {
 						sections.add(new Section(all[i], x, y, z, distSq));
 					}
@@ -384,7 +386,9 @@ public final class BlockEsp {
 						continue;
 					}
 					BlockPos pos = new BlockPos(s.x() + x, s.y() + y, s.z() + z);
-					if (Vec3.atCenterOf(pos).distanceToSqr(feet) <= range * range) {
+					double dx = s.x() + x + 0.5 - feet.x;
+					double dz = s.z() + z + 0.5 - feet.z;
+					if (dx * dx + dz * dz <= range * range) {
 						found.add(pos);
 						if (found.size() >= MAX_POSITIONS) {
 							return;

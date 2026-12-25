@@ -26,6 +26,22 @@ function Test-GameRunning {
 	return [bool](Get-Process -Name 'java', 'javaw' -ErrorAction SilentlyContinue)
 }
 
+function Move-ExtraJars {
+	$extraBackup = Join-Path $dataFolder 'extra-jars'
+	$others = Get-ChildItem -LiteralPath $ModsFolder -Filter 'terribleclient*.jar' -ErrorAction SilentlyContinue |
+		Where-Object { $_.Name -ne $jarName }
+	foreach ($other in $others) {
+		try {
+			New-Item -ItemType Directory -Force -Path $extraBackup | Out-Null
+			$dest = Join-Path $extraBackup ($other.Name + '.' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+			Move-Item -LiteralPath $other.FullName -Destination $dest -Force
+			Say "Moved extra copy $($other.Name) out of the mods folder (use only $jarName)"
+		} catch {
+			Say "WARNING: remove the extra copy $($other.Name), or Minecraft may load the wrong one"
+		}
+	}
+}
+
 function Get-LatestVersion {
 	$url = "https://api.github.com/repos/$repo/commits?path=$jarName&sha=$branch&per_page=1"
 	return @(Invoke-RestMethod -Uri $url -Headers @{ 'User-Agent' = 'updater' })[0].sha
@@ -58,10 +74,7 @@ while (-not $ModsFolder -or -not (Test-Path -LiteralPath $ModsFolder -PathType C
 Set-Content -LiteralPath $folderFile -Value $ModsFolder
 
 $target = Join-Path $ModsFolder $jarName
-$others = Get-ChildItem -LiteralPath $ModsFolder -Filter 'terribleclient*.jar' | Where-Object { $_.Name -ne $jarName }
-foreach ($other in $others) {
-	Say "WARNING: remove the extra copy $($other.Name), or Minecraft may load the wrong one"
-}
+Move-ExtraJars
 Say "Watching for new versions. Mods folder: $ModsFolder"
 
 $ready = $null
@@ -87,6 +100,7 @@ while ($true) {
 			}
 		}
 		if ($ready -and -not (Test-GameRunning)) {
+			Move-ExtraJars
 			Copy-Item -LiteralPath $downloaded -Destination $target -Force
 			Set-Content -LiteralPath $versionFile -Value $ready
 			Say "Installed version $($ready.Substring(0, 7))"
