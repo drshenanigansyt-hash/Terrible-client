@@ -284,6 +284,23 @@ public class ClickGuiScreen extends Screen {
 										v -> PlayerTrail.maxPoints = (int) Math.round(v), 16, 400, ""),
 								Row.header("Colour"),
 								Row.color("Colour", () -> PlayerTrail.color, v -> PlayerTrail.color = v))),
+				new Tab(Category.PLAYERS, "Nearby HUD", "On-screen list of nearby players", 0xFFFF6B6B, Icon.PLAYER,
+						Row.toggle("Enabled", () -> PlayerHud.enabled, PlayerHud::setEnabled),
+						List.of(
+								Row.header("Display"),
+								Row.toggle("Header", () -> PlayerHud.showHeader, v -> PlayerHud.showHeader = v),
+								Row.toggle("Background", () -> PlayerHud.background, v -> PlayerHud.background = v),
+								Row.toggle("Health", () -> PlayerHud.showHealth, v -> PlayerHud.showHealth = v),
+								Row.toggle("Vertical offset", () -> PlayerHud.showVertical,
+										v -> PlayerHud.showVertical = v),
+								Row.toggle("Held item", () -> PlayerHud.showItems, v -> PlayerHud.showItems = v),
+								Row.toggle("Include last seen", () -> PlayerHud.includeLastSeen,
+										v -> PlayerHud.includeLastSeen = v),
+								Row.color("Accent colour", () -> PlayerHud.color, v -> PlayerHud.color = v),
+								Row.header("Range and size"),
+								Row.slider("Range", () -> PlayerHud.range, v -> PlayerHud.range = v, 32, 512, "m"),
+								Row.slider("Max rows", () -> PlayerHud.maxRows,
+										v -> PlayerHud.maxRows = (int) Math.round(v), 2, 24, ""))),
 				new Tab(Category.PLAYERS, "Freecam", "Fly the camera on its own", 0xFF4ADE9C, Icon.CAMERA,
 						Row.toggle("Enabled", () -> Settings.freecam,
 								v -> Freecam.setActive(Minecraft.getInstance(), v)),
@@ -1045,6 +1062,7 @@ public class ClickGuiScreen extends Screen {
 		StructureEsp.save();
 		EntityEsp.save();
 		PlayerTrail.save();
+		PlayerHud.save();
 		Settings.save();
 		BlockEsp.save();
 	}

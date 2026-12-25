@@ -14,5 +14,6 @@
 	"key.terribleclient.toggle_containers": "Toggle Container ESP",
 	"key.terribleclient.toggle_base_finder": "Toggle Base Finder",
 	"key.terribleclient.toggle_item_esp": "Toggle Item ESP",
-	"key.terribleclient.toggle_sign_reader": "Toggle Sign Reader"
+	"key.terribleclient.toggle_sign_reader": "Toggle Sign Reader",
+	"key.terribleclient.toggle_player_hud": "Toggle Nearby Players HUD"
 }

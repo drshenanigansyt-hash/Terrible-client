@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +39,9 @@ public final class PlayerTrail {
 	}
 
 	private record Point(Vec3 pos, long timeMs, boolean jump) {
+	}
+
+	public record Seen(UUID id, String name, Vec3 pos, long lastSeenMs, boolean visible) {
 	}
 
 	private static final class Trail {
@@ -270,6 +274,22 @@ public final class PlayerTrail {
 		while (trail.points.size() > cap) {
 			trail.points.removeFirst();
 		}
+	}
+
+	/** Snapshot of remembered players for local HUD/list use. */
+	public static List<Seen> snapshot() {
+		if (trails.isEmpty()) {
+			return List.of();
+		}
+		List<Seen> out = new ArrayList<>(trails.size());
+		for (Trail trail : trails.values()) {
+			Point last = trail.points.peekLast();
+			if (last == null) {
+				continue;
+			}
+			out.add(new Seen(trail.id, trail.name, last.pos(), trail.lastSeenMs, trail.visible));
+		}
+		return out;
 	}
 
 	public static void renderLines(VertexConsumer buf, PoseStack pose) {

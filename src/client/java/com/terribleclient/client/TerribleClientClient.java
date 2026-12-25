@@ -14,6 +14,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 
 import net.minecraft.client.Camera;
@@ -59,6 +61,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static KeyMapping baseFinderKey;
 	private static KeyMapping itemEspKey;
 	private static KeyMapping signReaderKey;
+	private static KeyMapping hudKey;
 	private static final Set<AbstractClientPlayer> glowing = new HashSet<>();
 	// Container positions refreshed periodically while Container ESP is on
 	private static final List<BlockPos> containers = new ArrayList<>();
@@ -69,6 +72,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		Settings.load();
 		BlockEsp.load();
+		PlayerHud.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("main"));
 		// Feature toggles are unbound by default; the menu (Right Shift) is the main way in.
@@ -118,6 +122,13 @@ public class TerribleClientClient implements ClientModInitializer {
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_UNKNOWN,
 				category));
+		hudKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_player_hud",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, TerribleClient.id("nearby_hud"),
+				(graphics, tickCounter) -> PlayerHud.render(graphics));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// Right Shift is a modifier key; poll it directly as a fallback so the menu
@@ -165,6 +176,12 @@ public class TerribleClientClient implements ClientModInitializer {
 				Settings.save();
 				notifyToggle("Sign Reader", Settings.signReader);
 			}
+			while (hudKey.consumeClick()) {
+				boolean on = !PlayerHud.enabled;
+				PlayerHud.setEnabled(on);
+				PlayerHud.save();
+				notifyToggle("Nearby HUD", on);
+			}
 			Freecam.tick(client);
 			while (blockEspKey.consumeClick()) {
 				// Keybinds don't fire while a screen is open; Esc closes the picker
@@ -199,6 +216,7 @@ public class TerribleClientClient implements ClientModInitializer {
 			}
 			safeUpdate("base finder", () -> BaseFinder.tick(client), () -> Settings.baseFinder = false);
 			safeUpdate("sign reader", () -> SignReader.tick(client), () -> Settings.signReader = false);
+			safeUpdate("nearby hud", () -> PlayerHud.tick(client), () -> PlayerHud.setEnabled(false));
 		});
 
 		// Draw at the end of the main pass. Earlier events such as BEFORE_DEBUG_RENDER run before
@@ -290,7 +308,7 @@ public class TerribleClientClient implements ClientModInitializer {
 	/** Every per-module toggle hotkey shown in the in-menu Keybind Editor. */
 	static List<KeyMapping> moduleKeys() {
 		return List.of(toggleKey, freecamKey, blockEspToggleKey, blockEspKey, containerKey, baseFinderKey,
-				itemEspKey, signReaderKey);
+				itemEspKey, signReaderKey, hudKey);
 	}
 
 	static boolean isMenuKey(KeyEvent event) {

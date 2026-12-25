@@ -27,7 +27,9 @@ public final class Profiles {
 			"terribleclient-blockesp.properties",
 			"terribleclient-spawner.properties",
 			"terribleclient-structure.properties",
-			"terribleclient-entity.properties"
+			"terribleclient-entity.properties",
+			"terribleclient-trail.properties",
+			"terribleclient-hud.properties"
 	};
 
 	private static Path configDir() {
@@ -78,6 +80,8 @@ public final class Profiles {
 			SpawnerEsp.save();
 			StructureEsp.save();
 			EntityEsp.save();
+			PlayerTrail.save();
+			PlayerHud.save();
 			Path dir = profilesDir().resolve(name);
 			Files.createDirectories(dir);
 			for (String file : FILES) {
@@ -115,6 +119,8 @@ public final class Profiles {
 			SpawnerEsp.load();
 			StructureEsp.load();
 			EntityEsp.load();
+			PlayerTrail.load();
+			PlayerHud.load();
 			return true;
 		} catch (IOException e) {
 			TerribleClient.LOGGER.warn("Could not load config profile " + name, e);
