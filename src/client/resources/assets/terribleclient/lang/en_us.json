@@ -2,6 +2,18 @@
 	"key.terribleclient.toggle_esp": "Toggle Player ESP",
 	"key.terribleclient.open_menu": "Open Terrible Client Menu",
 	"key.terribleclient.freecam": "Toggle Freecam",
+	"key.terribleclient.block_esp": "Block ESP Selector",
 	"key.category.terribleclient": "Terrible Client",
-	"key.category.terribleclient.main": "Terrible Client"
+	"key.category.terribleclient.main": "Terrible Client",
+	"key.terribleclient.spawner_esp": "Toggle Spawner Detector",
+	"key.terribleclient.structure_esp": "Toggle Structure Detector",
+	"key.category.terribleclient.detectors": "Terrible Client Detectors",
+	"key.terribleclient.entity_esp": "Toggle Entity ESP",
+	"key.terribleclient.player_trail": "Toggle Player Trails",
+	"key.terribleclient.toggle_block_esp": "Toggle Block ESP",
+	"key.terribleclient.toggle_containers": "Toggle Container ESP",
+	"key.terribleclient.toggle_base_finder": "Toggle Base Finder",
+	"key.terribleclient.toggle_item_esp": "Toggle Item ESP",
+	"key.terribleclient.toggle_sign_reader": "Toggle Sign Reader",
+	"key.terribleclient.toggle_player_hud": "Toggle Nearby Players HUD"
 }

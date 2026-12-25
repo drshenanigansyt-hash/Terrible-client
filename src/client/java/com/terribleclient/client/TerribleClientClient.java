@@ -1,13 +1,10 @@
 package com.terribleclient.client;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -17,33 +14,32 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 
+import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
-import net.minecraft.world.level.block.entity.BeaconBlockEntity;
-import net.minecraft.world.level.block.entity.BedBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.ConduitBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
-import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
-import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
-import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
-import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -57,32 +53,34 @@ public class TerribleClientClient implements ClientModInitializer {
 	private static KeyMapping toggleKey;
 	// Right Shift opens/closes the menu
 	private static KeyMapping menuKey;
+	private static boolean rawMenuKeyWasDown;
 	private static KeyMapping freecamKey;
+	private static KeyMapping blockEspKey;
+	private static KeyMapping blockEspToggleKey;
+	private static KeyMapping containerKey;
+	private static KeyMapping baseFinderKey;
+	private static KeyMapping itemEspKey;
+	private static KeyMapping signReaderKey;
+	private static KeyMapping hudKey;
 	private static final Set<AbstractClientPlayer> glowing = new HashSet<>();
 	// Container positions refreshed periodically while Container ESP is on
 	private static final List<BlockPos> containers = new ArrayList<>();
 	private static int containerScanTick;
-	private static int baseScanTick;
 	private static Object lastLevel;
-
-	private record BaseCluster(AABB box, int blocks) {
-	}
-
-	private record Cell(int x, int y, int z) {
-	}
-
-	// Detected base clusters (groups of base-type block entities), refreshed periodically
-	private static final List<BaseCluster> bases = new ArrayList<>();
 
 	@Override
 	public void onInitializeClient() {
 		Settings.load();
+		BlockEsp.load();
+		PlayerHud.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(TerribleClient.id("main"));
+		// Feature toggles are unbound by default; the menu (Right Shift) is the main way in.
+		// Assign keys in Controls -> Terrible Client if you want shortcuts.
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.toggle_esp",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_P,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category));
 		menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.open_menu",
@@ -92,16 +90,59 @@ public class TerribleClientClient implements ClientModInitializer {
 		freecamKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.terribleclient.freecam",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_F8,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category));
+		blockEspKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.block_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		blockEspToggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_block_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		containerKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_containers",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		baseFinderKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_base_finder",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		itemEspKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_item_esp",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		signReaderKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_sign_reader",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		hudKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.terribleclient.toggle_player_hud",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_UNKNOWN,
+				category));
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, TerribleClient.id("nearby_hud"),
+				(graphics, tickCounter) -> PlayerHud.render(graphics));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			// Right Shift is a modifier key; poll it directly as a fallback so the menu
+			// still opens even if the KeyMapping click isn't delivered.
+			boolean rawMenuDown = InputConstants.isKeyDown(client.getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT);
+			boolean rawMenuPressed = rawMenuDown && !rawMenuKeyWasDown;
+			rawMenuKeyWasDown = rawMenuDown;
+			boolean openMenu = rawMenuPressed;
 			while (menuKey.consumeClick()) {
-				if (client.screen instanceof ClickGuiScreen) {
-					client.setScreen(null);
-				} else if (client.screen == null) {
-					client.setScreen(new ClickGuiScreen());
-				}
+				// Closing is handled by ClickGuiScreen: keybinds don't fire while a screen is open
+				openMenu = true;
+			}
+			if (openMenu && client.screen == null) {
+				client.setScreen(new ClickGuiScreen());
 			}
 			while (toggleKey.consumeClick()) {
 				setPlayerEsp(!Settings.playerEsp);
@@ -109,7 +150,47 @@ public class TerribleClientClient implements ClientModInitializer {
 			while (freecamKey.consumeClick()) {
 				Freecam.toggle(client);
 			}
+			while (blockEspToggleKey.consumeClick()) {
+				boolean on = !BlockEsp.isEnabled();
+				BlockEsp.setEnabled(on);
+				BlockEsp.save();
+				notifyToggle("Block ESP", on);
+			}
+			while (containerKey.consumeClick()) {
+				Settings.containerEsp = !Settings.containerEsp;
+				Settings.save();
+				notifyToggle("Container ESP", Settings.containerEsp);
+			}
+			while (baseFinderKey.consumeClick()) {
+				Settings.baseFinder = !Settings.baseFinder;
+				Settings.save();
+				notifyToggle("Base Finder", Settings.baseFinder);
+			}
+			while (itemEspKey.consumeClick()) {
+				Settings.itemEsp = !Settings.itemEsp;
+				Settings.save();
+				notifyToggle("Item ESP", Settings.itemEsp);
+			}
+			while (signReaderKey.consumeClick()) {
+				Settings.signReader = !Settings.signReader;
+				Settings.save();
+				notifyToggle("Sign Reader", Settings.signReader);
+			}
+			while (hudKey.consumeClick()) {
+				boolean on = !PlayerHud.enabled;
+				PlayerHud.setEnabled(on);
+				PlayerHud.save();
+				notifyToggle("Nearby HUD", on);
+			}
 			Freecam.tick(client);
+			while (blockEspKey.consumeClick()) {
+				// Keybinds don't fire while a screen is open; Esc closes the picker
+				if (client.screen == null) {
+					client.setScreen(new BlockEspScreen(null));
+				}
+			}
+			BlockEsp.tick(client);
+			ItemEsp.tick(client);
 			if (Settings.playerEsp && Settings.playerGlow) {
 				applyGlow();
 			} else if (!glowing.isEmpty()) {
@@ -119,7 +200,6 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (client.level != lastLevel) {
 				lastLevel = client.level;
 				containers.clear();
-				bases.clear();
 				clearGlow();
 			}
 			if (Settings.containerEsp) {
@@ -134,23 +214,19 @@ public class TerribleClientClient implements ClientModInitializer {
 					containers.clear();
 				}
 			}
-			if (Settings.baseFinder) {
-				if (baseScanTick++ % 10 == 0) {
-					safeUpdate("base finder scan", TerribleClientClient::updateBases,
-							() -> Settings.baseFinder = false);
-				}
-			} else {
-				baseScanTick = 0;
-				bases.clear();
-			}
+			safeUpdate("base finder", () -> BaseFinder.tick(client), () -> Settings.baseFinder = false);
+			safeUpdate("sign reader", () -> SignReader.tick(client), () -> Settings.signReader = false);
+			safeUpdate("nearby hud", () -> PlayerHud.tick(client), () -> PlayerHud.setEnabled(false));
 		});
 
-		// 1.21.11: drawing event for lines/overlays, just before vanilla debug rendering.
+		// Draw at the end of the main pass. Earlier events such as BEFORE_DEBUG_RENDER run before
+		// the world is painted, so anything flushed there gets painted over.
 		// IMPORTANT: BufferSource ends the previous builder when the render type switches,
 		// so buffers must never be held across a switch. Draw in sequential passes
 		// (all lines, then fills, then text), obtaining each buffer inside its pass.
-		WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> {
-			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder) {
+		WorldRenderEvents.END_MAIN.register(context -> {
+			if (!Settings.playerEsp && !Settings.containerEsp && !Settings.baseFinder && !BlockEsp.isEnabled()
+					&& !Settings.itemEsp && !Settings.signReader) {
 				return;
 			}
 			Minecraft mc = Minecraft.getInstance();
@@ -158,6 +234,9 @@ public class TerribleClientClient implements ClientModInitializer {
 				return;
 			}
 			PoseStack pose = context.matrices();
+			if (pose == null) {
+				return; // Fabric has no matrices yet on the first frame after launch
+			}
 			MultiBufferSource source = context.consumers();
 
 			Vec3 cam = mc.gameRenderer.getMainCamera().position();
@@ -178,10 +257,22 @@ public class TerribleClientClient implements ClientModInitializer {
 							() -> Settings.containerEsp = false);
 				}
 				if (Settings.baseFinder) {
-					safeRender("base lines", () -> renderBaseLines(
+					safeRender("base lines", () -> BaseFinder.renderLines(
 							source.getBuffer(Settings.baseThroughWalls
 									? ThroughWallLines.get() : RenderTypes.LINES), pose),
 							() -> Settings.baseFinder = false);
+				}
+				if (BlockEsp.isEnabled()) {
+					safeRender("block esp lines", () -> BlockEsp.renderLines(
+							source.getBuffer(BlockEsp.isThroughWalls()
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							BlockEsp::disableForSession);
+				}
+				if (Settings.itemEsp) {
+					safeRender("item lines", () -> ItemEsp.renderLines(
+							source.getBuffer(Settings.itemThroughWalls
+									? ThroughWallLines.get() : RenderTypes.LINES), pose),
+							() -> Settings.itemEsp = false);
 				}
 				if (Settings.playerEsp && Settings.playerFill) {
 					safeRender("player fill", () -> renderPlayerFills(mc,
@@ -193,14 +284,47 @@ public class TerribleClientClient implements ClientModInitializer {
 					safeRender("player name tags", () -> renderPlayerLabels(mc, pose, source),
 							() -> Settings.playerNames = false);
 				}
-				if (Settings.baseFinder) {
-					safeRender("base labels", () -> renderBaseLabels(mc, pose, source),
-							() -> Settings.baseFinder = false);
+				if (Settings.baseFinder && Settings.baseLabels) {
+					safeRender("base labels", () -> BaseFinder.renderLabels(mc, pose, source),
+							() -> Settings.baseLabels = false);
+				}
+				if (Settings.signReader) {
+					safeRender("sign labels", () -> SignReader.renderLabels(mc, pose, source),
+							() -> Settings.signReader = false);
+				}
+				if (Settings.itemEsp && Settings.itemNames) {
+					safeRender("item labels", () -> ItemEsp.renderLabels(mc, pose, source),
+							() -> Settings.itemNames = false);
 				}
 			} finally {
 				pose.popPose();
+				if (source instanceof MultiBufferSource.BufferSource buffers) {
+					buffers.endBatch();
+				}
 			}
 		});
+	}
+
+	/** Every per-module toggle hotkey shown in the in-menu Keybind Editor. */
+	static List<KeyMapping> moduleKeys() {
+		return List.of(toggleKey, freecamKey, blockEspToggleKey, blockEspKey, containerKey, baseFinderKey,
+				itemEspKey, signReaderKey, hudKey);
+	}
+
+	static boolean isMenuKey(KeyEvent event) {
+		return event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT || menuKey.matches(event);
+	}
+
+	static boolean isMenuKeyDown() {
+		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT)
+				|| menuKey.isDown();
+	}
+
+	/** Keeps the raw Right Shift poll in sync when the menu is closed with that key. */
+	static void onMenuClosedByKey(KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+			rawMenuKeyWasDown = true;
+		}
 	}
 
 	private static void safeUpdate(String what, Runnable scan, Runnable onError) {
@@ -227,30 +351,83 @@ public class TerribleClientClient implements ClientModInitializer {
 		void run(AbstractClientPlayer player, double dist);
 	}
 
+	/** Horizontal-only range: surface players see players down at bedrock alike. */
+	private static boolean inPlayerRange(Minecraft mc, AbstractClientPlayer player) {
+		Vec3 a = mc.player.position();
+		Vec3 b = player.position();
+		double dx = a.x - b.x;
+		double dz = a.z - b.z;
+		return dx * dx + dz * dz <= Settings.playerRange * Settings.playerRange;
+	}
+
 	private static void eachPlayer(Minecraft mc, PlayerAction action) {
 		for (AbstractClientPlayer player : mc.level.players()) {
 			if (player == mc.player || !player.isAlive()) {
 				continue;
 			}
 			double dist = player.distanceTo(mc.player);
-			if (dist <= Settings.playerRange) {
+			if (inPlayerRange(mc, player)) {
 				action.run(player, dist);
 			}
 		}
 	}
 
-	private static int playerRgb(double dist) {
+	private static int playerRgb(AbstractClientPlayer player, double dist) {
+		if (Settings.playerHealthColors) {
+			// Low health = red, full health = green
+			float max = Math.max(1f, player.getMaxHealth());
+			float frac = Math.max(0f, Math.min(1f, player.getHealth() / max));
+			int r;
+			int g;
+			if (frac < 0.5f) {
+				float t = frac * 2f;
+				r = 255;
+				g = Math.round(60 + t * 150);
+			} else {
+				float t = (frac - 0.5f) * 2f;
+				r = Math.round(255 - t * 210);
+				g = 230;
+			}
+			return (r << 16) | (g << 8) | 80;
+		}
 		if (!Settings.playerDistanceColors) {
 			return Settings.playerColor;
 		}
-		// Color by distance: red (near) -> orange -> yellow (far)
-		if (dist < 20.0) {
-			return (255 << 16) | (60 << 8) | 60;
+		// Smooth gradient by distance: red (near) -> orange -> yellow (far)
+		double t = Settings.playerRange > 0
+				? Math.max(0.0, Math.min(1.0, dist / Settings.playerRange)) : 0.0;
+		int g2;
+		int b2;
+		if (t < 0.5) {
+			float k = (float) (t * 2.0);
+			g2 = Math.round(60 + k * 100);
+			b2 = Math.round(60 - k * 20);
+		} else {
+			float k = (float) ((t - 0.5) * 2.0);
+			g2 = Math.round(160 + k * 70);
+			b2 = Math.round(40 + k * 40);
 		}
-		if (dist < 50.0) {
-			return (255 << 16) | (160 << 8) | 40;
+		return (255 << 16) | (g2 << 8) | b2;
+	}
+
+	/** Vertical health bar just beside the player box (same line buffer as the box). */
+	private static void drawHealthBar(VertexConsumer buf, PoseStack pose, AABB box, AbstractClientPlayer player) {
+		float max = Math.max(1f, player.getMaxHealth());
+		float frac = Math.max(0f, Math.min(1f, player.getHealth() / max));
+		double x = box.minX - 0.09;
+		double z = box.minZ - 0.09;
+		line(buf, pose, x, box.minY, z, x, box.maxY, z, 30, 30, 30, 210, 4.0f);
+		if (frac > 0.01f) {
+			int color = frac > 0.6f ? 0x46E646 : frac > 0.3f ? 0xFFE650 : 0xFF5050;
+			line(buf, pose, x, box.minY, z, x, box.minY + (box.maxY - box.minY) * frac, z,
+					(color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 255, 4.0f);
 		}
-		return (255 << 16) | (230 << 8) | 80;
+	}
+
+	/** World position just in front of the camera, so tracers start at the crosshair. */
+	static Vec3 tracerStart() {
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		return camera.position().add(new Vec3(camera.forwardVector()));
 	}
 
 	private static AABB playerBox(AbstractClientPlayer player) {
@@ -258,8 +435,12 @@ public class TerribleClientClient implements ClientModInitializer {
 	}
 
 	private static void renderPlayerLines(Minecraft mc, VertexConsumer buf, PoseStack pose) {
+		Vec3 from = tracerStart();
+		if (Settings.playerRangeRing) {
+			drawRangeRing(mc, buf, pose);
+		}
 		eachPlayer(mc, (player, dist) -> {
-			int rgb = playerRgb(dist);
+			int rgb = playerRgb(player, dist);
 			int r = (rgb >> 16) & 0xFF;
 			int g = (rgb >> 8) & 0xFF;
 			int b = rgb & 0xFF;
@@ -267,18 +448,76 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (Settings.playerBox) {
 				drawBox(buf, pose, box, r, g, b, 255, 3.0f);
 			}
+			if (Settings.playerHealthBar) {
+				drawHealthBar(buf, pose, box, player);
+			}
 			if (Settings.playerTracers) {
-				// Tracer line from the camera to the player's feet
+				// Tracer line from the crosshair to the player's feet
 				double cx = (box.minX + box.maxX) / 2.0;
 				double cz = (box.minZ + box.maxZ) / 2.0;
-				line(buf, pose, 0.0, 0.0, 0.0, cx, box.minY, cz, r, g, b, 140, 1.5f);
+				line(buf, pose, from.x, from.y, from.z, cx, box.minY, cz, r, g, b, 140, 1.5f);
+			}
+			if (Settings.playerFacing) {
+				drawFacing(buf, pose, player, box, r, g, b);
 			}
 		});
 	}
 
+	/** Horizontal circle around the local player at the configured player ESP range. */
+	private static void drawRangeRing(Minecraft mc, VertexConsumer buf, PoseStack pose) {
+		if (mc.player == null || Settings.playerRange <= 0.0) {
+			return;
+		}
+		Vec3 center = mc.player.position();
+		double radius = Settings.playerRange;
+		double y = center.y + 0.05;
+		int rgb = Settings.playerColor;
+		int r = (rgb >> 16) & 0xFF;
+		int g = (rgb >> 8) & 0xFF;
+		int b = rgb & 0xFF;
+		int segments = 128;
+		double step = Math.PI * 2.0 / segments;
+		double px = center.x + radius;
+		double pz = center.z;
+		for (int i = 1; i <= segments; i++) {
+			double angle = step * i;
+			double nx = center.x + Math.cos(angle) * radius;
+			double nz = center.z + Math.sin(angle) * radius;
+			line(buf, pose, px, y, pz, nx, y, nz, r, g, b, 90, 1.5f);
+			px = nx;
+			pz = nz;
+		}
+	}
+
+	/** Arrow at head height showing which way a player is looking. */
+	private static void drawFacing(VertexConsumer buf, PoseStack pose, AbstractClientPlayer player,
+								   AABB box, int r, int g, int b) {
+		Vec3 look = player.getViewVector(1.0f);
+		double horizontal = Math.sqrt(look.x * look.x + look.z * look.z);
+		if (horizontal < 1.0e-4) {
+			return;
+		}
+		double ux = look.x / horizontal;
+		double uz = look.z / horizontal;
+		double cx = (box.minX + box.maxX) / 2.0;
+		double cz = (box.minZ + box.maxZ) / 2.0;
+		double y = box.maxY - 0.05;
+		double tipX = cx + ux * 1.1;
+		double tipZ = cz + uz * 1.1;
+		line(buf, pose, cx, y, cz, tipX, y, tipZ, r, g, b, 230, 2.0f);
+		double wingX = ux * 0.35;
+		double wingZ = uz * 0.35;
+		double sideX = -uz * 0.25;
+		double sideZ = ux * 0.25;
+		line(buf, pose, tipX, y, tipZ, tipX - wingX + sideX, y, tipZ - wingZ + sideZ,
+				r, g, b, 210, 1.5f);
+		line(buf, pose, tipX, y, tipZ, tipX - wingX - sideX, y, tipZ - wingZ - sideZ,
+				r, g, b, 210, 1.5f);
+	}
+
 	private static void renderPlayerFills(Minecraft mc, VertexConsumer buf, PoseStack pose) {
 		eachPlayer(mc, (player, dist) -> {
-			int rgb = playerRgb(dist);
+			int rgb = playerRgb(player, dist);
 			drawFilledBox(buf, pose, playerBox(player),
 					(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 55);
 		});
@@ -290,52 +529,100 @@ public class TerribleClientClient implements ClientModInitializer {
 
 	private static void drawNameTag(Minecraft mc, PoseStack pose, MultiBufferSource source,
 									AbstractClientPlayer player, AABB box, int dist) {
-		String text = player.getName().getString() + " (" + dist + "m) " + Math.round(player.getHealth()) + "hp";
+		List<String> lines = new ArrayList<>();
+		lines.add(player.getName().getString() + " (" + dist + "m) " + Math.round(player.getHealth()) + "hp");
+		if (Settings.playerArmor) {
+			StringBuilder armor = new StringBuilder();
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.HEAD), "no helmet");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.CHEST), "no chestplate");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.LEGS), "no leggings");
+			addEquipment(armor, player.getItemBySlot(EquipmentSlot.FEET), "no boots");
+			lines.add("Armor: " + armor);
+		}
+		if (Settings.playerItems) {
+			StringBuilder held = new StringBuilder();
+			addEquipment(held, player.getMainHandItem(), "empty");
+			lines.add("Held: " + held);
+			ItemStack off = player.getOffhandItem();
+			if (!off.isEmpty()) {
+				lines.add("Offhand: " + describeItem(off));
+			}
+		}
 		double cx = (box.minX + box.maxX) / 2.0;
 		double cz = (box.minZ + box.maxZ) / 2.0;
-		drawBillboardText(mc, pose, source, text, cx, box.maxY + 0.35, cz);
+		drawLabel(mc, pose, source, lines, cx, box.maxY + 0.35, cz);
 	}
 
-	private static void drawBillboardText(Minecraft mc, PoseStack pose, MultiBufferSource source,
-										  String text, double x, double y, double z) {
+	private static void addEquipment(StringBuilder out, ItemStack stack, String emptyLabel) {
+		if (out.length() > 0) {
+			out.append(", ");
+		}
+		out.append(stack.isEmpty() ? emptyLabel : describeItem(stack));
+	}
+
+	private static String describeItem(ItemStack stack) {
+		StringBuilder out = new StringBuilder(stack.getHoverName().getString());
+		if (stack.getCount() > 1) {
+			out.append(" x").append(stack.getCount());
+		}
+		if (Settings.playerEnchants) {
+			var enchants = stack.getEnchantments();
+			if (!enchants.isEmpty()) {
+				out.append(" [");
+				boolean first = true;
+				for (var entry : enchants.entrySet()) {
+					if (!first) {
+						out.append(", ");
+					}
+					first = false;
+					out.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
+				}
+				out.append(']');
+			}
+		}
+		return out.toString();
+	}
+
+	/** Lines of text that always face the camera, kept readable at any distance. */
+	static void drawLabel(Minecraft mc, PoseStack pose, MultiBufferSource source,
+						  List<String> lines, double x, double y, double z) {
+		Camera camera = mc.gameRenderer.getMainCamera();
+		float scale = 0.025f * (float) Math.max(1.0, camera.position().distanceTo(new Vec3(x, y, z)) / 10.0);
 		pose.pushPose();
 		pose.translate(x, y, z);
-		pose.mulPose(mc.gameRenderer.getMainCamera().rotation().conjugate(new Quaternionf()));
-		pose.last().pose().scale(-0.04f, -0.04f, 0.04f);
-		mc.font.drawInBatch(text, -mc.font.width(text) / 2f, 0, -1, true,
-				pose.last().pose(), source, Font.DisplayMode.SEE_THROUGH, 0xB0000000, 15728880);
+		pose.mulPose(camera.rotation());
+		pose.scale(scale, -scale, scale);
+		int top = -lines.size() * mc.font.lineHeight;
+		for (int i = 0; i < lines.size(); i++) {
+			String text = lines.get(i);
+			mc.font.drawInBatch(text, -mc.font.width(text) / 2f, top + i * mc.font.lineHeight, -1, false,
+					pose.last().pose(), source, Font.DisplayMode.SEE_THROUGH, 0x90000000, 15728880);
+		}
 		pose.popPose();
-	}
-
-	private static void renderBaseLines(VertexConsumer buf, PoseStack pose) {
-		int r = (Settings.baseColor >> 16) & 0xFF;
-		int g = (Settings.baseColor >> 8) & 0xFF;
-		int b = Settings.baseColor & 0xFF;
-		for (BaseCluster cluster : bases) {
-			drawBox(buf, pose, cluster.box(), r, g, b, 255, 2.0f);
-		}
-	}
-
-	private static void renderBaseLabels(Minecraft mc, PoseStack pose, MultiBufferSource source) {
-		for (BaseCluster cluster : bases) {
-			AABB box = cluster.box();
-			drawBillboardText(mc, pose, source, cluster.blocks() + " base blocks",
-					(box.minX + box.maxX) / 2.0, box.maxY + 0.4, (box.minZ + box.maxZ) / 2.0);
-		}
 	}
 
 	private static void renderContainers(Minecraft mc, VertexConsumer buf, PoseStack pose) {
 		int r = (Settings.containerColor >> 16) & 0xFF;
 		int g = (Settings.containerColor >> 8) & 0xFF;
 		int b = Settings.containerColor & 0xFF;
+		Vec3 from = tracerStart();
 		for (BlockPos pos : containers) {
 			if (Settings.containerBox) {
 				drawBox(buf, pose, new AABB(pos).inflate(0.02), r, g, b, 255, 2.0f);
 			}
 			if (Settings.containerTracers) {
-				line(buf, pose, 0.0, 0.0, 0.0,
+				line(buf, pose, from.x, from.y, from.z,
 						pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, r, g, b, 80, 1.0f);
 			}
+		}
+	}
+
+	/** Brief action-bar message so a hotkey toggle is visible without opening the menu. */
+	private static void notifyToggle(String feature, boolean on) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) {
+			mc.player.displayClientMessage(
+					Component.literal("TerribleClient " + feature + (on ? " §aON" : " §cOFF")), true);
 		}
 	}
 
@@ -363,7 +650,7 @@ public class TerribleClientClient implements ClientModInitializer {
 			if (player == mc.player || !player.isAlive()) {
 				continue;
 			}
-			if (player.distanceTo(mc.player) <= Settings.playerRange) {
+			if (inPlayerRange(mc, player)) {
 				// Don't track (and later clear) glow the server itself applied
 				if (!glowing.contains(player) && player.hasGlowingTag()) {
 					continue;
@@ -412,9 +699,8 @@ public class TerribleClientClient implements ClientModInitializer {
 					}
 					BlockPos pos = be.getBlockPos();
 					double dx = pos.getX() + 0.5 - feet.x;
-					double dy = pos.getY() + 0.5 - feet.y;
 					double dz = pos.getZ() + 0.5 - feet.z;
-					if (dx * dx + dy * dy + dz * dz <= rangeSq) {
+					if (dx * dx + dz * dz <= rangeSq) {
 						containers.add(pos.immutable());
 					}
 				}
@@ -449,100 +735,6 @@ public class TerribleClientClient implements ClientModInitializer {
 			return Settings.showDispensers;
 		}
 		return false;
-	}
-
-	/** Block entities that indicate a player base (storage + utility blocks players place). */
-	private static boolean isBaseBlock(BlockEntity be) {
-		return be instanceof BaseContainerBlockEntity
-				|| be instanceof EnderChestBlockEntity
-				|| be instanceof BedBlockEntity
-				|| be instanceof EnchantingTableBlockEntity
-				|| be instanceof BeaconBlockEntity
-				|| be instanceof LecternBlockEntity
-				|| be instanceof ConduitBlockEntity
-				|| be instanceof JukeboxBlockEntity
-				|| be instanceof DecoratedPotBlockEntity;
-	}
-
-	/**
-	 * Finds base clusters: groups of at least baseMinBlocks base-type block
-	 * entities within 16 blocks of each other, in already-loaded chunks.
-	 * Uses a 16-block spatial hash so dense areas (spawn) stay cheap.
-	 */
-	private static void updateBases() {
-		bases.clear();
-		Minecraft mc = Minecraft.getInstance();
-		if (mc.level == null || mc.player == null) {
-			return;
-		}
-		double rangeSq = Settings.baseRange * Settings.baseRange;
-		Vec3 feet = mc.player.position();
-		List<BlockPos> found = new ArrayList<>();
-		int chunkR = (int) Math.ceil(Settings.baseRange / 16.0);
-		int pcx = mc.player.blockPosition().getX() >> 4;
-		int pcz = mc.player.blockPosition().getZ() >> 4;
-		for (int cx = pcx - chunkR; cx <= pcx + chunkR; cx++) {
-			for (int cz = pcz - chunkR; cz <= pcz + chunkR; cz++) {
-				if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) {
-					continue;
-				}
-				for (BlockEntity be : chunk.getBlockEntities().values()) {
-					if (!isBaseBlock(be)) {
-						continue;
-					}
-					BlockPos pos = be.getBlockPos();
-					double dx = pos.getX() + 0.5 - feet.x;
-					double dy = pos.getY() + 0.5 - feet.y;
-					double dz = pos.getZ() + 0.5 - feet.z;
-					if (dx * dx + dy * dy + dz * dz <= rangeSq) {
-						found.add(pos.immutable());
-					}
-				}
-			}
-		}
-		if (found.isEmpty()) {
-			return;
-		}
-		Map<Cell, List<BlockPos>> grid = new HashMap<>();
-		for (BlockPos pos : found) {
-			Cell cell = new Cell(Math.floorDiv(pos.getX(), 16),
-					Math.floorDiv(pos.getY(), 16), Math.floorDiv(pos.getZ(), 16));
-			grid.computeIfAbsent(cell, k -> new ArrayList<>()).add(pos);
-		}
-		int min = (int) Settings.baseMinBlocks;
-		double clusterRadiusSq = 24.0 * 24.0;
-		Set<BlockPos> used = new HashSet<>();
-		for (BlockPos seed : found) {
-			if (used.contains(seed)) {
-				continue;
-			}
-			List<BlockPos> members = new ArrayList<>();
-			int sx = Math.floorDiv(seed.getX(), 16);
-			int sy = Math.floorDiv(seed.getY(), 16);
-			int sz = Math.floorDiv(seed.getZ(), 16);
-			// +-2 cells so the 24-block radius is covered from any position in a cell
-			for (int dx = -2; dx <= 2; dx++) {
-				for (int dy = -2; dy <= 2; dy++) {
-					for (int dz = -2; dz <= 2; dz++) {
-						for (BlockPos pos : grid.getOrDefault(new Cell(sx + dx, sy + dy, sz + dz), List.of())) {
-							if (!used.contains(pos) && pos.distSqr(seed) <= clusterRadiusSq) {
-								members.add(pos);
-							}
-						}
-					}
-				}
-			}
-			if (members.size() >= min) {
-				AABB union = new AABB(members.get(0));
-				for (BlockPos pos : members) {
-					union = union.minmax(new AABB(pos));
-					used.add(pos);
-				}
-				bases.add(new BaseCluster(union.inflate(0.6), members.size()));
-			} else {
-				used.add(seed);
-			}
-		}
 	}
 
 	private static void line(VertexConsumer buf, PoseStack pose,
@@ -596,7 +788,7 @@ public class TerribleClientClient implements ClientModInitializer {
 		buf.addVertex(pose.last(), (float) x1, (float) y1, (float) z1).setColor(r, g, b, a);
 	}
 
-	private static void drawBox(VertexConsumer buf, PoseStack pose, AABB box, int r, int g, int b, int a, float width) {
+	static void drawBox(VertexConsumer buf, PoseStack pose, AABB box, int r, int g, int b, int a, float width) {
 		double x0 = box.minX, x1 = box.maxX;
 		double y0 = box.minY, y1 = box.maxY;
 		double z0 = box.minZ, z1 = box.maxZ;

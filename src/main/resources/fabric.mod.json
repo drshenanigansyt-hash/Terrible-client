@@ -3,7 +3,7 @@
 	"id": "terribleclient",
 	"version": "${version}",
 	"name": "Terrible Client",
-	"description": "Player + Container ESP client mod for Minecraft 1.21.11 (Fabric). Press Right Shift for the menu, P to toggle Player ESP.",
+	"description": "Player, Container and Block ESP client mod for Minecraft 1.21.11 (Fabric). Press Right Shift for the menu.",
 	"authors": [
 		"TerribleClient contributors"
 	],
@@ -17,7 +17,8 @@
 			"com.terribleclient.TerribleClient"
 		],
 		"client": [
-			"com.terribleclient.client.TerribleClientClient"
+			"com.terribleclient.client.TerribleClientClient",
+			"com.terribleclient.client.DetectorClient"
 		]
 	},
 	"depends": {

@@ -56,15 +56,22 @@ public final class Settings {
 	public static boolean playerNames = true;
 	public static boolean playerDistanceColors = true;
 	public static boolean playerThroughWalls = true;
-	public static double playerRange = 120.0;
+	public static double playerRange = 256.0;
 	public static int playerColor = 0xFF3C3C;
+	public static boolean playerHealthBar = true;
+	public static boolean playerHealthColors = false;
+	public static boolean playerItems = true;
+	public static boolean playerArmor = true;
+	public static boolean playerEnchants = true;
+	public static boolean playerFacing = true;
+	public static boolean playerRangeRing = false;
 
 	// ---- Container ESP ----
 	public static boolean containerEsp = false;
 	public static boolean containerBox = true;
 	public static boolean containerTracers = false;
 	public static boolean containerThroughWalls = true;
-	public static double containerRange = 64.0;
+	public static double containerRange = 128.0;
 	public static int containerColor = 0x28C8FF;
 
 	public static boolean showChests = true;
@@ -76,16 +83,38 @@ public final class Settings {
 	public static boolean showFurnaces = true;
 	public static boolean showBrewingStands = true;
 
+	// ---- Item ESP ----
+	public static boolean itemEsp = false;
+	public static boolean itemBox = true;
+	public static boolean itemTracers = true;
+	public static boolean itemNames = true;
+	public static boolean itemThroughWalls = true;
+	public static double itemRange = 128.0;
+	public static int itemColor = 0xFFE650;
+
 	// ---- Base Finder ----
 	public static boolean baseFinder = false;
 	public static boolean baseThroughWalls = true;
-	public static double baseRange = 96.0;
-	public static double baseMinBlocks = 3.0;
+	public static double baseRange = 256.0;
+	public static double baseMinScore = 16.0;
 	public static int baseColor = 0xB45CFF;
+	public static boolean baseShowBlocks = true;
+	public static boolean baseLabels = true;
+	public static boolean basePlayerMade = true;
+	public static boolean baseTunnels = true;
+	public static boolean baseAlerts = true;
+
+	// ---- Sign Reader ----
+	public static boolean signReader = false;
+	public static double signRange = 64.0;
+	public static boolean signAlerts = false;
 
 	// ---- Freecam ----
 	public static boolean freecam = false;
 	public static double freecamSpeed = 25.0;
+
+	// ---- Menu ----
+	public static boolean uiSounds = true;
 
 	private static Path file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("terribleclient.properties");
@@ -113,6 +142,13 @@ public final class Settings {
 		playerThroughWalls = bool(p, "player.throughWalls", playerThroughWalls);
 		playerRange = dbl(p, "player.range", playerRange);
 		playerColor = integer(p, "player.color", playerColor);
+		playerHealthBar = bool(p, "player.healthBar", playerHealthBar);
+		playerHealthColors = bool(p, "player.healthColors", playerHealthColors);
+		playerItems = bool(p, "player.items", playerItems);
+		playerArmor = bool(p, "player.armor", playerArmor);
+		playerEnchants = bool(p, "player.enchants", playerEnchants);
+		playerFacing = bool(p, "player.facing", playerFacing);
+		playerRangeRing = bool(p, "player.rangeRing", playerRangeRing);
 
 		containerEsp = bool(p, "container.esp", containerEsp);
 		containerBox = bool(p, "container.box", containerBox);
@@ -129,24 +165,55 @@ public final class Settings {
 		showFurnaces = bool(p, "container.furnaces", showFurnaces);
 		showBrewingStands = bool(p, "container.brewingStands", showBrewingStands);
 
+		itemEsp = bool(p, "item.enabled", itemEsp);
+		itemBox = bool(p, "item.box", itemBox);
+		itemTracers = bool(p, "item.tracers", itemTracers);
+		itemNames = bool(p, "item.names", itemNames);
+		itemThroughWalls = bool(p, "item.throughWalls", itemThroughWalls);
+		itemRange = dbl(p, "item.range", itemRange);
+		itemColor = integer(p, "item.color", itemColor);
+
 		baseFinder = bool(p, "base.enabled", baseFinder);
 		baseThroughWalls = bool(p, "base.throughWalls", baseThroughWalls);
 		baseRange = dbl(p, "base.range", baseRange);
-		baseMinBlocks = dbl(p, "base.minBlocks", baseMinBlocks);
+		baseMinScore = dbl(p, "base.minScore", baseMinScore);
 		baseColor = integer(p, "base.color", baseColor);
+		baseShowBlocks = bool(p, "base.showBlocks", baseShowBlocks);
+		baseLabels = bool(p, "base.labels", baseLabels);
+		basePlayerMade = bool(p, "base.playerMade", basePlayerMade);
+		baseTunnels = bool(p, "base.tunnels", baseTunnels);
+		baseAlerts = bool(p, "base.alerts", baseAlerts);
+
+		signReader = bool(p, "sign.enabled", signReader);
+		signRange = dbl(p, "sign.range", signRange);
+		signAlerts = bool(p, "sign.alerts", signAlerts);
 
 		freecam = bool(p, "freecam.enabled", freecam);
 		freecamSpeed = dbl(p, "freecam.speed", freecamSpeed);
+		uiSounds = bool(p, "ui.sounds", uiSounds);
+
+		// v2: bump old saved ranges to more generous defaults
+		int configVersion = integer(p, "settings.version", 1);
+		if (configVersion < 2) {
+			playerRange = Math.max(playerRange, 256.0);
+			containerRange = Math.max(containerRange, 128.0);
+			baseRange = Math.max(baseRange, 256.0);
+			itemRange = Math.max(itemRange, 128.0);
+		}
 
 		// Sanitize hand-edited config values
-		playerRange = sanitizeRange(playerRange, 120.0, 16.0, 256.0);
-		containerRange = sanitizeRange(containerRange, 64.0, 8.0, 256.0);
-		baseRange = sanitizeRange(baseRange, 96.0, 32.0, 256.0);
-		baseMinBlocks = sanitizeRange(baseMinBlocks, 3.0, 2.0, 30.0);
+		playerRange = sanitizeRange(playerRange, 256.0, 16.0, 512.0);
+		containerRange = sanitizeRange(containerRange, 128.0, 8.0, 512.0);
+		baseRange = sanitizeRange(baseRange, 256.0, 32.0, 512.0);
+		baseMinScore = sanitizeRange(baseMinScore, 16.0, 16.0, 60.0);
+		signRange = sanitizeRange(signRange, 64.0, 8.0, 256.0);
 		playerColor &= 0xFFFFFF;
 		containerColor &= 0xFFFFFF;
 		baseColor &= 0xFFFFFF;
+		itemRange = sanitizeRange(itemRange, 128.0, 8.0, 256.0);
+		itemColor &= 0xFFFFFF;
 		freecamSpeed = sanitizeRange(freecamSpeed, 25.0, 5.0, 120.0);
+		baseMinScore = Math.max(16.0, baseMinScore);
 	}
 
 	private static double sanitizeRange(double v, double fallback, double lo, double hi) {
@@ -168,6 +235,13 @@ public final class Settings {
 		p.setProperty("player.throughWalls", Boolean.toString(playerThroughWalls));
 		p.setProperty("player.range", Double.toString(playerRange));
 		p.setProperty("player.color", Integer.toString(playerColor));
+		p.setProperty("player.healthBar", Boolean.toString(playerHealthBar));
+		p.setProperty("player.healthColors", Boolean.toString(playerHealthColors));
+		p.setProperty("player.items", Boolean.toString(playerItems));
+		p.setProperty("player.armor", Boolean.toString(playerArmor));
+		p.setProperty("player.enchants", Boolean.toString(playerEnchants));
+		p.setProperty("player.facing", Boolean.toString(playerFacing));
+		p.setProperty("player.rangeRing", Boolean.toString(playerRangeRing));
 
 		p.setProperty("container.esp", Boolean.toString(containerEsp));
 		p.setProperty("container.box", Boolean.toString(containerBox));
@@ -184,14 +258,33 @@ public final class Settings {
 		p.setProperty("container.furnaces", Boolean.toString(showFurnaces));
 		p.setProperty("container.brewingStands", Boolean.toString(showBrewingStands));
 
+		p.setProperty("item.enabled", Boolean.toString(itemEsp));
+		p.setProperty("item.box", Boolean.toString(itemBox));
+		p.setProperty("item.tracers", Boolean.toString(itemTracers));
+		p.setProperty("item.names", Boolean.toString(itemNames));
+		p.setProperty("item.throughWalls", Boolean.toString(itemThroughWalls));
+		p.setProperty("item.range", Double.toString(itemRange));
+		p.setProperty("item.color", Integer.toString(itemColor));
+
 		p.setProperty("base.enabled", Boolean.toString(baseFinder));
 		p.setProperty("base.throughWalls", Boolean.toString(baseThroughWalls));
 		p.setProperty("base.range", Double.toString(baseRange));
-		p.setProperty("base.minBlocks", Double.toString(baseMinBlocks));
+		p.setProperty("base.minScore", Double.toString(baseMinScore));
 		p.setProperty("base.color", Integer.toString(baseColor));
+		p.setProperty("base.showBlocks", Boolean.toString(baseShowBlocks));
+		p.setProperty("base.labels", Boolean.toString(baseLabels));
+		p.setProperty("base.playerMade", Boolean.toString(basePlayerMade));
+		p.setProperty("base.tunnels", Boolean.toString(baseTunnels));
+		p.setProperty("base.alerts", Boolean.toString(baseAlerts));
+
+		p.setProperty("sign.enabled", Boolean.toString(signReader));
+		p.setProperty("sign.range", Double.toString(signRange));
+		p.setProperty("sign.alerts", Boolean.toString(signAlerts));
 
 		p.setProperty("freecam.enabled", Boolean.toString(freecam));
 		p.setProperty("freecam.speed", Double.toString(freecamSpeed));
+		p.setProperty("ui.sounds", Boolean.toString(uiSounds));
+		p.setProperty("settings.version", "2");
 
 		try (OutputStream out = Files.newOutputStream(file())) {
 			p.store(out, "TerribleClient settings (edited via the Right Shift menu)");

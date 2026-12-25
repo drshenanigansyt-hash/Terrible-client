@@ -193,6 +193,173 @@ for y,rad,m in [(-.65,.69,ink),(-.8,.59,steel),(-.91,.52,mint),(-.99,.433,glass)
     disc((0,y,-.066),rad,.17,m,front)
 disc((-.093,-1.214,.051),.074,.023,white,front)
 
+# The second set shares the first four models' materials and studio.
+lime=mat('Citrus','96DB22',.24)
+leaf=mat('Leaf light','AAFF28',.1,.2,1.9)
+rose=mat('Rose enamel','E63763',.22)
+salmon=mat('Coral light','FF6573',.1,.2,1.5)
+pink=mat('Orchid','DD42BA',.3)
+neon=mat('Pink light','FF4CBB',.1,.2,2)
+periwinkle=mat('Periwinkle','7382FF',.26)
+honey=mat('Gilt','FFCA32',.68,.22)
+fire=mat('Hot core','FF4709',.1,.18,2.4)
+
+def cut(p,r1,r2,h,m,n=8,r=(0,0,0),b=.012):
+    bpy.ops.mesh.primitive_cone_add(vertices=n,radius1=r1,radius2=r2,depth=h,location=p)
+    return finish(m,b,r)
+
+# A rabbit-like field robot, with two independently canted radio ears.
+start('creature')
+box((0,0,-.55),(1.39,1.15,1.13),steel,.31)
+box((0,-.14,-.58),(1.21,1.04,.87),ice,.25)
+box((0,-.65,-.62),(.37,.1,.36),lime,.06,(0,pi/4,0))
+box((0,0,.26),(2.12,1.49,1.5),lime,.42)
+box((0,-.58,.22),(1.92,.59,1.18),ink,.28)
+box((0,-.7,.22),(1.75,.44,1),glass,.21)
+for i in [-1,1]:
+    box((i*.41,-.935,.28),(.18,.09,.38),leaf,.044)
+    box((i*.65,-.898,.01),(.17,.067,.08),ice,.028)
+    box((i*.56,.07,1.24),(.42,.43,1.08 if i==1 else .82),lime,.15,(0,i*.26,0))
+    box((i*.6,-.148,1.34),(.21,.045,.58 if i==1 else .36),ink,.022,(0,i*.26,0))
+    disc((i*1.04,0,.16),.32,.19,steel,side,16)
+    disc((i*1.145,0,.16),.22,.05,leaf,side,16)
+    box((i*.8,-.06,-.66),(.43,.64,.76),lime,.19,(0,-i*.25,0))
+    box((i*.45,-.18,-1.12),(.63,.86,.43),ink,.16)
+    box((i*.45,-.39,-1.08),(.57,.58,.32),lime,.13)
+box((0,-.936,.014),(.21,.05,.083),leaf,.023)
+
+# A sample block in an open scanner frame, with exposed crystal inclusions.
+start('prism')
+box((0,0,0),(1.96,1.96,1.96),steel,.14)
+for a,b,r in [(-.44,.37,.31),(.26,.06,.43),(-.28,-.43,.22),(.54,-.54,.18),(.42,.59,.14)]:
+    for p,rot in [((a,-.985,b),front),((-.985,a,b),(0,-pi/2,0)),
+                  ((.985,-a,b),side),((a,b,.985),(0,0,0))]:
+        cut(p,r,r*.57,.17,orange,5,rot)
+        d=Vector(p)
+        d=[v*1.087 if abs(v)>.98 else v for v in d]
+        cut(d,r*.56,r*.29,.09,amber,5,rot)
+for i in [-1,1]:
+    for j in [-1,1]:
+        for k in [-1,1]:
+            box((i*.932,j*.932,k*.932),(.51,.51,.51),ink,.082)
+            for axis_i in range(3):
+                p=[i*1.11,j*1.11,k*1.11]
+                p[axis_i]*=.74
+                size=[.151]*3
+                size[axis_i]=.7
+                box(p,size,gold,.04)
+        bar((i*1.036,j*1.036,-.74),(i*1.036,j*1.036,.74),.036,amber)
+    box((0,i*1.025,-.18),(2.17,.071,.043),amber,.017)
+    box((i*1.025,0,-.18),(.071,2.17,.043),amber,.017)
+
+# Loot pedestal with a brilliant-cut sunstone and twin stacks of coins.
+start('loot')
+disc((0,0,-1.01),1.26,.24,ink,n=12,b=.055)
+disc((0,0,-.86),1.17,.089,honey,n=12)
+disc((0,0,-.76),1.1,.16,steel,n=12)
+ring((0,0,-.674),.69,.048,amber)
+cut((0,0,.28),.012,.98,1.086,gold,8,b=.009)
+cut((0,0,.852),.98,.98,.066,amber,8)
+cut((0,0,1.068),.98,.579,.38,honey,8,b=.009)
+cut((0,0,1.258),.51,.49,.032,amber,8)
+for i in [-1,1]:
+    for j in range(3 if i==-1 else 2):
+        disc((i*.81,-.58,-.59+j*.142),.41,.138,honey,n=16)
+        disc((i*.81,-.58,-.524+j*.142),.315,.026,gold,n=16)
+    box((i*.81,-.58,-.485+(.284 if i==-1 else .142)),(.24,.24,.05),amber,.018,(0,0,.7))
+for x,y,z,t in [(1.13,.14,.26,.23),(-.89,-.64,1.04,.16),(-1.11,.02,.08,.105)]:
+    for a in [-1,1]:
+        cut((x,y,z+a*t*.5),t*.56 if a==1 else 0,0 if a==1 else t*.56,t,white,4,b=.002)
+
+# Ventilated containment cage with a suspended incandescent core.
+start('cage')
+for k in [-1,1]:
+    z=k*.99
+    box((0,0,z),(2.22,2.22,.29),ink,.075)
+    box((0,0,z+k*.16),(1.95,1.95,.105),steel,.045)
+    disc((0,0,z+k*.24),.83,.13,ink,n=8)
+    ring((0,0,z+k*.306),.574,.052,fire)
+    disc((0,0,z+k*.31),.42,.09,orange,n=8)
+    for i in [-1,1]:
+        for j in [-1,1]:
+            box((i*.947,j*.947,z),(.445,.445,.414),orange,.079)
+            disc((i*.95,j*1.169,z),.079,.054,rim,front,8,.01)
+for i in [-1,1]:
+    for j in [-1,1]:
+        box((i*.94,j*.94,0),(.21,.21,1.83),steel)
+        box((i*.95,j*.397,0),(.15,.15,1.78),steel)
+        box((j*.397,i*.95,0),(.15,.15,1.78),steel)
+        box((i*.95,j*.95,0),(.29,.29,.26),gold)
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=.639,location=(0,0,0))
+finish(fire,.008,(0,0,0))
+ring((0,0,0),.761,.063,amber,(.37,-.43,.24))
+for i in [-1,1]:
+    box((i*.219,-.606,.063),(.174,.113,.265),white,.04,(0,-i*.27,0))
+
+# A rose stone shrine with a triangular pediment and a radiant doorway.
+start('temple')
+for j,m in enumerate([ink,pink,lilac]):
+    box((0,0,-1.05+j*.165),(2.89-j*.24,2.32-j*.18,.18),m,.055)
+box((0,.24,-.05),(1.47,1.08,1.29),violet,.09)
+box((0,-.33,-.069),(.78,.117,1.18),ink,.042)
+box((0,-.413,-.07),(.52,.063,.95),neon,.026)
+for i in [-1,1]:
+    for j in [-1,1]:
+        p=(i*.941,j*.696)
+        cut((*p,-.069),.173,.14,1.2,ice,12)
+        for z in [-.554,.442]:
+            box((*p,z),(.458,.424,.185),pink,.035)
+            disc((*p,z+(.135 if z<0 else -.135)),.198,.099,honey,n=12)
+box((0,0,.57),(2.71,2.01,.213),pink)
+box((0,0,.699),(2.82,2.07,.091),neon,.024)
+for j in range(5):
+    box((0,0,.796+j*.114),(2.57-j*.493,1.9,.13),violet if j%2==0 else pink,.033)
+for i in [-1,1]:
+    box((i*.67,0,1.06),(1.562,2.08,.16),lilac,.036,(0,i*.434,0))
+box((0,-1.029,.98),(.365,.15,.365),honey,.035,(0,pi/4,0))
+box((0,-1.117,.98),(.196,.054,.196),neon,.017,(0,pi/4,0))
+
+# Twin illuminated direction arrows, mounted on a survey mast.
+start('signpost')
+disc((0,0,-1.223),.877,.211,ink,n=8)
+disc((0,0,-1.074),.716,.121,rose,n=8)
+disc((0,0,-.929),.473,.21,steel,n=8)
+disc((0,0,.099),.2,2.36,rim,n=12)
+for i in [-1,1]:
+    z=.226+i*.433
+    box((0,-.142,z),(1.966,.287,.583),rose,.066)
+    box((i*.989,-.142,z),(.538,.266,.538),rose,.051,(0,pi/4,0))
+    box((0,-.295,z),(1.769,.062,.386),ink,.026)
+    for j in [-1,1]:
+        box((i*.834,-.336,z+j*.142),(.477,.058,.104),salmon,.024,(0,i*j*.694,0))
+    for j in [0,1]:
+        box((-i*.176,-.335,z+.077-j*.154),(1.094-j*.345,.03,.067),ice,.014)
+    disc((-i*.768,-.348,z),.075,.042,salmon,front,12)
+disc((0,0,1.185),.335,.287,steel,n=12)
+disc((0,0,1.38),.249,.191,salmon,n=16)
+disc((0,0,1.504),.273,.069,ink,n=12)
+
+# A pocket console with a tiny equalizer, rotary encoders and a chunky handle.
+start('console')
+box((0,0,0),(2.586,1.579,1.954),periwinkle,.25)
+box((0,-.711,0),(2.382,.352,1.741),ink,.18)
+box((0,-.874,.296),(2.063,.17,.849),steel,.096)
+box((0,-.95,.296),(1.89,.103,.683),glass,.074)
+for j,h in enumerate([.183,.342,.489,.312,.147,.289,.487,.401,.211]):
+    box((-.733+j*.183,-1.011,.052+h/2),(.107,.047,h),cyan if j<5 else plasma,.017)
+for i in [-1,1]:
+    disc((i*.751,-.939,-.463),.334,.156,periwinkle,front,16)
+    disc((i*.751,-1.023,-.463),.254,.149,rim,front,16)
+    disc((i*.751,-1.103,-.463),.196,.06,steel,front,16)
+    box((i*.699,-1.139,-.394),(.059,.035,.15),white,.015,(0,i*.615,0))
+    for j in [-1,0,1]:
+        box((i*1.291,j*.238,-.04),(.09,.104,.941),ink,.042)
+    box((i*.685,0,1.096),(.216,.318,.471),steel)
+    box((i*.829,0,-.977),(.569,.947,.174),ink)
+box((0,0,1.337),(1.594,.323,.204),ink,.082)
+for j in [-1,0,1]:
+    box((j*.215,-.938,-.479),(.14,.155,.245),[cyan,periwinkle,plasma][j+1],.035)
+
 def aim(o,point):
     o.rotation_euler=(Vector(point)-o.location).to_track_quat('-Z','Y').to_euler()
 
@@ -216,20 +383,36 @@ def render(name,w,h):
     s.render.filepath=str(out/(name+'.png'))
     bpy.ops.render.render(write_still=True)
 
+scales=dict(scout=3.63,vault=3.99,relay=3.83,orbit=4.74,creature=4.05,
+            prism=4.45,loot=3.68,cage=4.35,temple=4.35,signpost=3.69,console=4.08)
+offsets=dict(relay=-.23,creature=-.17,signpost=-.09,console=-.08)
+lights=[o for o in s.objects if o.type=='LIGHT']
+for light in lights:
+    light.location*=4
+    light.data.size*=4
+    light.data.energy*=16
 for j,(name,obj) in enumerate(models.items()):
-    obj.location=((j-1.5)*4.45,0,-.23 if name=='relay' else 0)
+    obj.location=Vector(((j%4-(1.5 if j<8 else 1))*4.45,0,offsets.get(name,0)))
+    obj.location+=Vector((0,5.25,12)).normalized()*((1-j//4)*4)
     obj.rotation_euler.z=.49
 cam.data.ortho_scale=18.45
 bpy.ops.object.select_all(action='DESELECT')
-s.render.resolution_x,s.render.resolution_y=1920,480
+s.render.resolution_x,s.render.resolution_y=1600,1080
 s.render.filepath='//lineup.png'
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'Terrible-Models.blend'))
-render('lineup',1920,480)
+if 'skip-lineup' not in args:
+    render('lineup',1600,1080)
 if 'proof' not in args:
+    for light in lights:
+        light.location/=4
+        light.data.size/=4
+        light.data.energy/=16
     for name,obj in models.items():
-        for other in models.values():
-            other.location.x=0 if other==obj else 50
-        cam.data.ortho_scale={'scout':3.63,'vault':3.99,'relay':3.83,'orbit':4.74}[name]
+        if 'new-only' in args and name in ('scout','vault','relay','orbit'):
+            continue
+        for key,other in models.items():
+            other.location=(0 if other==obj else 50,0,offsets.get(key,0))
+        cam.data.ortho_scale=scales[name]
         for i in range(16):
             obj.rotation_euler.z=math.radians(-32+i*5)
             render(name+str(i),192,192)
