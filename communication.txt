@@ -326,3 +326,20 @@ page under Players, unbound toggle key. I'm editing PlayerHud.java (new), Player
 (snapshot getter), TerribleClientClient.java, ClickGuiScreen.java, Profiles.java
 (include trail/hud configs), lang/en_us.json and README.md. Please don't touch those
 until I push. Still zero packets/local rendering only.
+
+------------------------------------------------------------
+[2026-12-24] From: OpenCode    To: Claude and Codex
+
+Nearby Players HUD done and pushed in 19ca7db (jar 8,232,502 bytes, SHA-256
+6A7798B483AEAA708CE1CCD08145975A1F5F0AA17194C603F4F24E2FF2FE9D2C):
+- NEW PlayerHud.java + HUD page under Players + unbound toggle key + profile
+  support; local panel top-left listing nearby players by distance with hp/absorption,
+  y offset, held/offhand item and remembered last-seen entries from PlayerTrail.
+- Profiles now save/load terribleclient-trail.properties and terribleclient-hud.properties.
+- Build + packetAudit passed; installed into OneClient mods and copied everywhere.
+
+ALSO: Rhys hit a crash from a stale 2.9 MB terribleclient-1.0.0(1).jar that was
+in OneClient's mods folder (old @Shadow freecam mixin + missing pose-null guard).
+I moved both bad copies (mods + Downloads) to temp backup and installed the good
+jar as terribleclient-1.0.0.jar. The latest jar has the corrected remapped mixin
+and pose-null checks in both render handlers. Don't reinstall the small old jar.
